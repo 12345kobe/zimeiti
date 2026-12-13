@@ -199,17 +199,19 @@
   });
 
   /* ---- 提词拍摄：右上小窗 + 左侧大字提词 + 居中录制 ---- */
-  const captureUI=$('#captureUI'), capVideo=$('#capVideo'), capScroll=$('#capScroll');
+  const captureUI=$('#captureUI'), capVideo=$('#capVideo'), capScroll=$('#capScroll'), capPrompt=$('#capPrompt');
   const capRec=$('#capRec'), capTimer=$('#capTimer'), capResult=$('#capResult'), capPreview=$('#capPreview');
   let camStream=null, capRecorder=null, capChunks=[], capTimerId=null, capSeconds=0;
   let capRaf=0, capOffset=0, capLastTime=0, capScrolling=false, capFile=null, capPreviewUrl=null;
 
   function applyCapTransform(){ capScroll.style.transform=`translateY(${-capOffset}px)`; }
-  function renderCapScroll(){
+  function renderCapScroll(reset){
     capScroll.textContent=displayText();
     capScroll.style.fontFamily=state.english?(`"${state.enFont}",Arial,sans-serif`):CN_FONTS[state.cnFont];
     capScroll.style.fontSize=state.fontSize+'px';
-    capOffset=0;applyCapTransform();
+    if(reset!==false){capOffset=0;}
+    capOffset=Math.min(capOffset,Math.max(0,capScroll.scrollHeight));
+    applyCapTransform();
   }
   function capTick(t){
     if(!capScrolling)return;
@@ -220,8 +222,17 @@
     applyCapTransform();capRaf=requestAnimationFrame(capTick);
   }
   function startCapScroll(){
-    cancelAnimationFrame(capRaf);renderCapScroll();
+    cancelAnimationFrame(capRaf);
     capScrolling=true;capLastTime=performance.now();capRaf=requestAnimationFrame(capTick);
+  }
+  function pauseCapScroll(){ capScrolling=false;cancelAnimationFrame(capRaf); }
+  function toggleCapScroll(){
+    if(capScrolling){pauseCapScroll();toast('提词已暂停');}
+    else{
+      // 若之前已滚到底，则从头开始
+      if(capOffset>=capScroll.scrollHeight-1){capOffset=0;applyCapTransform();}
+      startCapScroll();toast('提词继续');
+    }
   }
   function updateCapTime(){
     capTimer.textContent=String(Math.floor(capSeconds/60)).padStart(2,'0')+':'+String(capSeconds%60).padStart(2,'0');
@@ -240,8 +251,9 @@
       capResult.classList.add('hidden');
       capRec.classList.remove('recording');capRec.textContent='';
       capTimer.classList.add('hidden');
-      $('#capHint').textContent='点中间按钮开始录制';
-      startCapScroll();capVideo.play().catch(()=>{});
+      $('#capHint').textContent='台词已就绪，点中间按钮开始录制';
+      pauseCapScroll();renderCapScroll(true);   // 进入时台词静止在开头，不自动跑
+      capVideo.play().catch(()=>{});
     }).catch(()=>{toast('未能获取相机/麦克风权限，请在弹窗中允许');});
   }
   function closeCapture(){
@@ -267,8 +279,9 @@
     capRecorder.ondataavailable=(e)=>{if(e.data&&e.data.size)capChunks.push(e.data);};
     capRecorder.onstop=()=>{
       if(capTimerId)clearInterval(capTimerId);
+      pauseCapScroll();   // 结束录制时暂停提词滚动
       capTimer.classList.add('hidden');capRec.classList.remove('recording');
-      $('#capHint').textContent='点中间按钮开始录制';
+      $('#capHint').textContent='录制已结束，点中间按钮可再录';
       const type=capRecorder.mimeType||mime||'video/webm';
       const ext=type.indexOf('mp4')>=0?'mp4':'webm';
       const blob=new Blob(capChunks,{type});
@@ -281,8 +294,14 @@
     capRec.classList.add('recording');
     capTimer.classList.remove('hidden');capSeconds=0;updateCapTime();
     capTimerId=setInterval(()=>{capSeconds++;updateCapTime();},1000);
-    $('#capHint').textContent='正在录制，点中间按钮停止';
+    renderCapScroll(true);startCapScroll();   // 开始录制时台词从头滚动
+    $('#capHint').textContent='录制中 · 轻点提词区可暂停滚动';
   };
+  // 轻点提词区暂停/继续滚动（设置面板打开时不响应）
+  capPrompt.addEventListener('click',()=>{
+    if(!$('#capSettings').classList.contains('hidden'))return;
+    toggleCapScroll();
+  });
   $('#capSave').onclick=function(){
     if(!capFile)return;
     currentFile=capFile;currentType='video';saveMedia();
@@ -290,9 +309,60 @@
   $('#capAgain').onclick=function(){
     capPreview.pause();capResult.classList.add('hidden');
     capRec.classList.remove('recording');capTimer.classList.add('hidden');
-    $('#capHint').textContent='点中间按钮开始录制';
-    startCapScroll();
+    pauseCapScroll();renderCapScroll(true);
+    $('#capHint').textContent='台词已就绪，点中间按钮开始录制';
   };
+
+  /* ---- 拍摄内设置面板（与主界面共享 state） ---- */
+  const capSettings=$('#capSettings'), capSpeed=$('#capSpeed'), capFontSize=$('#capFontSize');
+  // 打开设置：把当前 state 同步到面板控件
+  function syncCaptureSettingsToUI(){
+    capSpeed.value=state.speed;$('#capSpeedVal').textContent=state.speed;
+    capFontSize.value=state.fontSize;$('#capFontSizeVal').textContent=state.fontSize;
+    document.querySelectorAll('#capCnFonts button').forEach(b=>b.classList.toggle('on',b.dataset.font===state.cnFont));
+    document.querySelectorAll('#capEnFonts button').forEach(b=>b.classList.toggle('on',b.dataset.font===state.enFont));
+    $('#capTrad').classList.toggle('on',state.traditional);
+    $('#capEn').classList.toggle('on',state.english);
+    $('#capMirror').classList.toggle('on',state.mirror);
+  }
+  function syncMainUIFromState(){
+    speedEl.value=state.speed;speedVal.textContent=state.speed;
+    fontSizeEl.value=state.fontSize;fontSizeVal.textContent=state.fontSize;
+    document.querySelectorAll('#cnFonts button').forEach(b=>b.classList.toggle('on',b.dataset.font===state.cnFont));
+    document.querySelectorAll('#enFonts button').forEach(b=>b.classList.toggle('on',b.dataset.font===state.enFont));
+    swTraditional.classList.toggle('on',state.traditional);
+    swEnglish.classList.toggle('on',state.english);
+    swMirror.classList.toggle('on',state.mirror);
+  }
+  $('#capSetBtn').onclick=()=>{syncCaptureSettingsToUI();capSettings.classList.remove('hidden');};
+  $('#capSetClose').onclick=()=>capSettings.classList.add('hidden');
+  capSpeed.addEventListener('input',()=>{
+    state.speed=+capSpeed.value;$('#capSpeedVal').textContent=capSpeed.value;
+    speedEl.value=capSpeed.value;speedVal.textContent=capSpeed.value;
+  });
+  capFontSize.addEventListener('input',()=>{
+    state.fontSize=+capFontSize.value;$('#capFontSizeVal').textContent=capFontSize.value;
+    fontSizeEl.value=capFontSize.value;fontSizeVal.textContent=capFontSize.value;
+    capScroll.style.fontSize=state.fontSize+'px';
+  });
+  document.querySelectorAll('#capCnFonts button').forEach(b=>b.addEventListener('click',()=>{
+    state.cnFont=b.dataset.font;
+    document.querySelectorAll('#capCnFonts button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+    document.querySelectorAll('#cnFonts button').forEach(x=>x.classList.toggle('on',x.dataset.font===state.cnFont));
+    renderCapScroll(false);
+  }));
+  document.querySelectorAll('#capEnFonts button').forEach(b=>b.addEventListener('click',()=>{
+    state.enFont=b.dataset.font;
+    document.querySelectorAll('#capEnFonts button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+    document.querySelectorAll('#enFonts button').forEach(x=>x.classList.toggle('on',x.dataset.font===state.enFont));
+    renderCapScroll(false);
+  }));
+  [['#capTrad','traditional'],['#capEn','english'],['#capMirror','mirror']].forEach(([sel,key])=>{
+    $(sel).addEventListener('click',()=>{
+      state[key]=!state[key];$(sel).classList.toggle('on',state[key]);
+      syncMainUIFromState();renderCapScroll(false);
+    });
+  });
 
   /* ---- 录音：MediaRecorder ---- */
   let mediaRecorder=null, audioChunks=[], recTimer=null, recSeconds=0, audioStream=null;

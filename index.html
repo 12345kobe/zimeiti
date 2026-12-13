@@ -131,7 +131,7 @@
   <div class="cap-top">
     <button class="cap-back" id="capBack">‹ 返回</button>
     <span class="cap-title">提词拍摄</span>
-    <span class="cap-hint" id="capHint">点下方按钮开始录制</span>
+    <button class="cap-set-btn" id="capSetBtn">⚙ 设置</button>
   </div>
 
   <div class="cap-prompt" id="capPrompt">
@@ -145,7 +145,26 @@
 
   <div class="cap-bottom">
     <div class="cap-timer hidden" id="capTimer">00:00</div>
+    <div class="cap-hint" id="capHint">点下方按钮开始录制</div>
     <button class="cap-rec" id="capRec" aria-label="开始录制"></button>
+  </div>
+
+  <!-- 拍摄内设置面板 -->
+  <div class="cap-settings hidden" id="capSettings">
+    <div class="cap-set-title">
+      <span>拍摄设置</span>
+      <button id="capSetClose">完成</button>
+    </div>
+    <div class="cap-set-body">
+      <div class="cs-row"><label>滚动速度</label><input type="range" id="capSpeed" min="10" max="260" value="80"><span class="cs-val" id="capSpeedVal">80</span></div>
+      <div class="cs-row"><label>字体大小</label><input type="range" id="capFontSize" min="20" max="120" value="52"><span class="cs-val" id="capFontSizeVal">52</span></div>
+      <div class="cs-row"><label>中文字体</label><div class="cs-seg" id="capCnFonts"><button class="on" data-font="hei">黑体</button><button data-font="kai">楷体</button><button data-font="song">宋体</button></div></div>
+      <div class="cs-row"><label>英文字体</label><div class="cs-seg cs-seg-en" id="capEnFonts"><button class="on" data-font="Arial">Arial</button><button data-font="Georgia">Georgia</button><button data-font="Verdana">Verdana</button><button data-font="Courier New">Courier</button><button data-font="Times New Roman">Times</button></div></div>
+      <div class="cs-row cs-toggle"><label>繁体字</label><div class="switch" id="capTrad"></div></div>
+      <div class="cs-row cs-toggle"><label>英文模式</label><div class="switch" id="capEn"></div></div>
+      <div class="cs-row cs-toggle"><label>镜像翻转</label><div class="switch" id="capMirror"></div></div>
+      <p class="cs-tip">轻点提词区可暂停/继续滚动；点录制键可开始/结束录制。</p>
+    </div>
   </div>
 
   <div class="cap-result hidden" id="capResult">
