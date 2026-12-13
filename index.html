@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="自媒体">
+<meta name="theme-color" content="#0F6FE8">
+<title>自媒体专用 · 提词器</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <img class="logo" src="icons/icon-192.png" alt="logo">
+    <div class="titles">
+      <h1>自媒体专用</h1>
+      <p>台词提词器 · 调速 / 字体 / 繁体英文 / 录制</p>
+    </div>
+    <span class="ver">v1.0</span>
+  </header>
+
+  <!-- 模式切换 -->
+  <nav class="tabs">
+    <button class="tab active" id="tabEdit" data-tab="edit">编辑台词</button>
+    <button class="tab" id="tabRun" data-tab="run">提词滚动</button>
+  </nav>
+
+  <!-- 编辑页 -->
+  <section class="editor" id="pageEdit">
+    <textarea id="scriptInput" placeholder="在这里粘贴或输入你的台词……&#10;&#10;支持多行，建议每句话单独一行。&#10;点右上角「提词滚动」即可开始。"></textarea>
+    <p class="hint">用法：把台词复制进来 → 到「提词滚动」调好 <b>速度 / 字号 / 字体</b> → 点 <b>开始</b>。需要繁体或英文时打开下方开关即可。</p>
+  </section>
+
+  <!-- 提词页 -->
+  <section class="view-wrap hidden" id="pageRun">
+    <div class="view idle" id="view">
+      <div class="scroll-inner" id="scrollInner"></div>
+      <div class="focus-line"></div>
+      <div class="empty-tip" id="emptyTip">还没有台词<br>去「编辑台词」粘贴一段吧</div>
+    </div>
+  </section>
+
+  <!-- 控制区 -->
+  <section class="controls" id="controls">
+    <div class="row">
+      <label>滚动速度</label>
+      <input type="range" id="speed" min="10" max="260" value="80">
+      <span class="val" id="speedVal">80</span>
+    </div>
+    <div class="row">
+      <label>字体大小</label>
+      <input type="range" id="fontSize" min="20" max="120" value="52">
+      <span class="val" id="fontSizeVal">52</span>
+    </div>
+
+    <div class="row">
+      <label>中文字体</label>
+      <div class="seg" id="cnFonts">
+        <button class="on" data-font="hei">黑体</button>
+        <button data-font="kai">楷体</button>
+        <button data-font="song">宋体</button>
+      </div>
+    </div>
+
+    <div class="row" id="enFontRow">
+      <label>英文字体</label>
+      <div class="seg seg-en" id="enFonts">
+        <button class="on" data-font="Arial">Arial</button>
+        <button data-font="Georgia">Georgia</button>
+        <button data-font="Verdana">Verdana</button>
+        <button data-font="Courier New">Courier</button>
+        <button data-font="Times New Roman">Times</button>
+      </div>
+    </div>
+
+    <div class="toggle-row">
+      <div>
+        <div class="t-label">繁体字</div>
+        <div class="t-desc">简体自动转换为繁体显示</div>
+      </div>
+      <div class="switch" id="swTraditional"></div>
+    </div>
+    <div class="toggle-row">
+      <div>
+        <div class="t-label">英文模式</div>
+        <div class="t-desc">使用上方英文字体显示</div>
+      </div>
+      <div class="switch" id="swEnglish"></div>
+    </div>
+    <div class="toggle-row">
+      <div>
+        <div class="t-label">镜像翻转</div>
+        <div class="t-desc">配合相机提词器使用</div>
+      </div>
+      <div class="switch" id="swMirror"></div>
+    </div>
+  </section>
+
+  <!-- 播放控制 -->
+  <div class="playbar">
+    <button class="btn primary" id="btnPlay">开始</button>
+    <button class="btn ghost" id="btnReset">重置</button>
+  </div>
+
+  <!-- 底部录制栏 -->
+  <div class="recordbar">
+    <button class="record-btn" id="btnRecord">
+      <span class="dot"></span> 录制（录音 / 录像）
+    </button>
+  </div>
+
+</div>
+
+<!-- 录制选择面板 -->
+<div class="sheet-mask" id="sheetMask">
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<!-- 隐藏的录像输入：调用系统相机 -->
+<input type="file" id="videoInput" accept="video/*" capture="camera" class="hidden">
+
+<!-- 提词拍摄界面 -->
+<div class="capture-ui hidden" id="captureUI">
+  <div class="cap-top">
+    <button class="cap-back" id="capBack">‹ 返回</button>
+    <span class="cap-title">提词拍摄</span>
+    <span class="cap-hint" id="capHint">点下方按钮开始录制</span>
+  </div>
+
+  <div class="cap-prompt" id="capPrompt">
+    <div class="cap-scroll" id="capScroll"></div>
+  </div>
+
+  <div class="cap-cam" id="capCam">
+    <video id="capVideo" autoplay playsinline muted></video>
+    <span class="cam-tag">本人预览</span>
+  </div>
+
+  <div class="cap-bottom">
+    <div class="cap-timer hidden" id="capTimer">00:00</div>
+    <button class="cap-rec" id="capRec" aria-label="开始录制"></button>
+  </div>
+
+  <div class="cap-result hidden" id="capResult">
+    <video class="cap-preview" id="capPreview" controls playsinline></video>
+    <div class="cap-result-btns">
+      <button class="cap-rbtn save" id="capSave">保存到相册 / 文件</button>
+      <button class="cap-rbtn" id="capAgain">重录</button>
+      <button class="cap-rbtn" id="capExit">关闭</button>
+    </div>
+    <p class="cap-note">录的是干净的本人画面，提词文字只给你看、不会录进视频。</p>
+  </div>
+
+  <canvas id="capCanvas" class="hidden"></canvas>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="vendor/opencc-cn2t.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>

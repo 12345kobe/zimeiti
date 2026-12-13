@@ -1,0 +1,267 @@
+:root{
+  --blue:#0F6FE8;
+  --blue-d:#0A56B8;
+  --ink:#1A1F2B;
+  --ink-2:#5B6474;
+  --line:#E7ECF3;
+  --bg:#FFFFFF;
+  --card:#F7F9FC;
+  --danger:#FF3B46;
+  --radius:16px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%}
+body{
+  font-family:"Kaiti SC","STKaiti",KaiTi,"楷体",serif;
+  color:var(--ink);
+  background:var(--bg);
+  overscroll-behavior:none;
+}
+button,input,select,textarea{font-family:inherit}
+button{cursor:pointer;border:none;background:none;color:inherit}
+
+.app{
+  max-width:560px;margin:0 auto;min-height:100%;
+  display:flex;flex-direction:column;
+  padding:0 0 env(safe-area-inset-bottom);
+}
+
+/* 顶栏 */
+.topbar{
+  position:sticky;top:0;z-index:20;background:#fff;
+  display:flex;align-items:center;gap:12px;
+  padding:16px 18px 12px;border-bottom:1px solid var(--line);
+}
+.logo{width:42px;height:42px;border-radius:12px;flex:none}
+.titles h1{
+  font-family:"PingFang SC","Heiti SC","Microsoft YaHei",sans-serif;
+  font-size:20px;font-weight:800;margin:0;letter-spacing:.5px;color:#111827;
+}
+.titles p{margin:2px 0 0;font-size:12px;color:var(--ink-2)}
+.ver{margin-left:auto;font-size:11px;color:#9AA4B2;font-family:sans-serif}
+
+/* 模式切换 */
+.tabs{display:flex;gap:8px;padding:14px 18px 0}
+.tab{
+  flex:1;padding:11px;border-radius:12px;background:var(--card);
+  font-family:"PingFang SC","Heiti SC",sans-serif;font-size:15px;font-weight:700;
+  color:var(--ink-2);border:1.5px solid transparent;transition:.15s;
+}
+.tab.active{background:#EAF3FF;color:var(--blue);border-color:var(--blue)}
+
+/* 编辑区 */
+.editor{padding:14px 18px;display:flex;flex-direction:column;gap:10px;flex:1}
+.editor textarea{
+  width:100%;min-height:220px;flex:1;resize:none;
+  border:1.5px solid var(--line);border-radius:var(--radius);
+  padding:16px;font-size:18px;line-height:1.7;color:var(--ink);
+  outline:none;background:#fff;
+}
+.editor textarea:focus{border-color:var(--blue)}
+.hint{font-size:13px;color:var(--ink-2);line-height:1.6}
+.hint b{color:var(--blue)}
+
+/* 提词滚动视图 */
+.view-wrap{padding:14px 18px 0;flex:1;display:flex;flex-direction:column;min-height:0}
+.view{
+  position:relative;flex:1;min-height:280px;
+  border:1.5px solid var(--line);border-radius:var(--radius);
+  overflow:hidden;background:#fff;
+}
+.view.idle{display:flex;align-items:center;justify-content:center}
+.empty-tip{color:#B7C0CD;font-size:17px;text-align:center;padding:24px;line-height:1.8}
+.scroll-inner{
+  position:absolute;top:0;left:0;right:0;
+  padding:24px 22px;
+  white-space:pre-wrap;word-break:break-word;
+  will-change:transform;
+}
+.focus-line{
+  position:absolute;left:0;right:0;top:50%;height:2px;
+  background:rgba(15,111,232,.18);pointer-events:none;display:none;
+}
+.view.running .focus-line{display:block}
+
+/* 控制区 */
+.controls{padding:14px 18px;display:flex;flex-direction:column;gap:16px}
+.row{display:flex;align-items:center;gap:14px}
+.row label{
+  font-family:"PingFang SC","Heiti SC",sans-serif;
+  font-size:14px;font-weight:700;color:var(--ink);width:64px;flex:none;
+}
+.row .val{font-family:sans-serif;font-size:13px;color:var(--blue);width:52px;text-align:right;flex:none}
+input[type=range]{flex:1;accent-color:var(--blue);height:6px}
+
+.seg{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+.seg button{
+  padding:8px 12px;border-radius:10px;background:var(--card);
+  font-size:13px;font-family:"PingFang SC","Heiti SC",sans-serif;
+  color:var(--ink-2);border:1.5px solid transparent;transition:.15s;
+}
+.seg button.on{background:#EAF3FF;color:var(--blue);border-color:var(--blue);font-weight:700}
+.seg-en button{font-family:Arial,Georgia,Verdana,sans-serif}
+
+.toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.toggle-row .t-label{font-family:"PingFang SC","Heiti SC",sans-serif;font-size:14px;font-weight:700}
+.toggle-row .t-desc{font-size:11px;color:var(--ink-2);font-family:sans-serif}
+.switch{
+  width:50px;height:29px;border-radius:15px;background:#D6DEE9;position:relative;flex:none;transition:.2s;
+}
+.switch::after{
+  content:"";position:absolute;top:3px;left:3px;width:23px;height:23px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:.2s;
+}
+.switch.on{background:var(--blue)}
+.switch.on::after{left:24px}
+
+/* 播放控制 */
+.playbar{display:flex;gap:10px;padding:4px 18px 8px}
+.btn{
+  flex:1;padding:14px;border-radius:14px;font-size:16px;font-weight:700;
+  font-family:"PingFang SC","Heiti SC",sans-serif;transition:.15s;
+}
+.btn.primary{background:var(--blue);color:#fff;box-shadow:0 4px 14px rgba(15,111,232,.25)}
+.btn.primary:active{background:var(--blue-d)}
+.btn.ghost{background:var(--card);color:var(--ink-2);flex:0 0 96px}
+
+/* 底部录制栏 */
+.recordbar{
+  position:sticky;bottom:0;z-index:20;background:#fff;border-top:1px solid var(--line);
+  padding:12px 18px calc(12px + env(safe-area-inset-bottom));
+}
+.record-btn{
+  width:100%;padding:15px;border-radius:14px;background:#111827;color:#fff;
+  font-family:"PingFang SC","Heiti SC",sans-serif;font-size:16px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;gap:10px;
+}
+.record-btn .dot{width:12px;height:12px;border-radius:50%;background:var(--danger)}
+.record-btn:active{background:#000}
+
+/* 底部动作面板 */
+.sheet-mask{
+  position:fixed;inset:0;background:rgba(10,18,30,.45);z-index:50;
+  display:flex;align-items:flex-end;opacity:0;pointer-events:none;transition:.2s;
+}
+.sheet-mask.show{opacity:1;pointer-events:auto}
+.sheet{
+  width:100%;max-width:560px;margin:0 auto;background:#fff;
+  border-radius:22px 22px 0 0;padding:10px 18px calc(22px + env(safe-area-inset-bottom));
+  transform:translateY(100%);transition:.25s;
+}
+.sheet-mask.show .sheet{transform:translateY(0)}
+.sheet h3{
+  font-family:"PingFang SC","Heiti SC",sans-serif;font-size:16px;margin:10px 4px 14px;color:var(--ink);
+}
+.sheet .opt{
+  display:flex;align-items:center;gap:14px;padding:15px;border-radius:14px;
+  background:var(--card);margin-bottom:10px;
+}
+.sheet .opt .ic{
+  width:44px;height:44px;border-radius:12px;background:#EAF3FF;color:var(--blue);
+  display:flex;align-items:center;justify-content:center;flex:none;
+}
+.sheet .opt .tx b{display:block;font-family:"PingFang SC","Heiti SC",sans-serif;font-size:15px}
+.sheet .opt .tx span{font-size:12px;color:var(--ink-2)}
+.sheet .close{width:100%;padding:13px;border-radius:13px;background:#F0F3F7;color:var(--ink-2);font-weight:700;font-family:sans-serif;margin-top:4px}
+
+/* 录制中 / 结果 */
+.rec-panel{text-align:center;padding:8px 4px 4px}
+.rec-panel .big-dot{
+  width:70px;height:70px;border-radius:50%;background:var(--danger);margin:8px auto 16px;
+  animation:pulse 1.2s infinite;
+}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,59,70,.4)}70%{box-shadow:0 0 0 22px rgba(255,59,70,0)}100%{box-shadow:0 0 0 0 rgba(255,59,70,0)}}
+.rec-time{font-family:sans-serif;font-size:26px;font-weight:700;color:var(--ink);margin-bottom:6px}
+.rec-tip{font-size:13px;color:var(--ink-2);margin-bottom:18px}
+.media-preview{width:100%;max-height:300px;border-radius:14px;background:#000;margin-bottom:14px}
+.result-actions{display:flex;gap:10px}
+.result-actions .btn.ghost{flex:1}
+.save-note{font-size:12px;color:var(--ink-2);line-height:1.7;margin-top:12px;text-align:left}
+
+/* toast */
+.toast{
+  position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);
+  background:rgba(17,24,39,.94);color:#fff;padding:12px 20px;border-radius:12px;
+  font-size:14px;z-index:99;opacity:0;pointer-events:none;transition:.25s;max-width:88%;text-align:center;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ========== 提词拍摄界面 ========== */
+.capture-ui{
+  position:fixed;inset:0;z-index:60;background:#0B0F17;
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.capture-ui.hidden{display:none}
+
+.cap-top{
+  height:56px;flex:none;display:flex;align-items:center;gap:12px;
+  padding:0 14px;color:#fff;
+  font-family:"PingFang SC","Heiti SC",sans-serif;
+}
+.cap-back{color:#fff;font-size:26px;width:44px;flex:none;text-align:center;line-height:1;white-space:nowrap}
+.cap-title{font-size:15px;font-weight:700;white-space:nowrap}
+.cap-hint{margin-left:auto;font-size:11px;color:#8B97A8;font-family:sans-serif;text-align:right}
+
+/* 提词区：占左侧大区域，底部给录制按钮留空，不挡字 */
+.cap-prompt{
+  position:absolute;top:58px;bottom:112px;left:14px;right:30%;
+  overflow:hidden;
+}
+.cap-scroll{
+  position:absolute;top:0;left:0;right:0;
+  white-space:pre-wrap;word-break:break-word;
+  color:#FFFFFF;line-height:1.5;
+  padding:6px 4px;text-shadow:0 2px 8px rgba(0,0,0,.5);
+  will-change:transform;
+}
+
+/* 右上角摄像头小窗，约占宽度 1/4 */
+.cap-cam{
+  position:absolute;top:62px;right:12px;width:26%;
+  aspect-ratio:3/4;border-radius:14px;overflow:hidden;
+  border:1.5px solid rgba(255,255,255,.35);
+  background:#000;box-shadow:0 6px 20px rgba(0,0,0,.5);
+}
+.cap-cam video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cam-tag{
+  position:absolute;left:6px;bottom:6px;font-size:9px;color:#fff;
+  background:rgba(0,0,0,.45);padding:2px 6px;border-radius:6px;
+  font-family:sans-serif;
+}
+
+/* 底部居中录制按钮 */
+.cap-bottom{
+  position:absolute;bottom:calc(22px + env(safe-area-inset-bottom));
+  left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:10px;
+}
+.cap-timer{
+  font-family:sans-serif;font-size:15px;color:#FF6B72;font-weight:700;
+  letter-spacing:1px;
+}
+.cap-rec{
+  width:76px;height:76px;border-radius:50%;
+  background:#fff;border:5px solid rgba(255,255,255,.35);
+  box-shadow:0 4px 18px rgba(0,0,0,.4);transition:width .15s,height .15s,border-radius .15s,background .15s;
+}
+.cap-rec:active{filter:brightness(.9)}
+.cap-rec.recording{
+  width:60px;height:60px;border-radius:16px;background:#FF3B46;
+  border-color:rgba(255,59,70,.5);
+}
+
+/* 录制结果 */
+.cap-result{
+  position:absolute;inset:56px 0 0;z-index:5;background:#0B0F17;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:16px;gap:14px;
+}
+.cap-preview{width:100%;max-height:55%;border-radius:14px;background:#000}
+.cap-result-btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;width:100%}
+.cap-rbtn{
+  padding:12px 18px;border-radius:12px;background:#1E2634;color:#fff;
+  font-family:"PingFang SC","Heiti SC",sans-serif;font-size:14px;font-weight:700;
+}
+.cap-rbtn.save{background:var(--blue)}
+.cap-note{font-size:12px;color:#8B97A8;line-height:1.6;text-align:center;margin:0}
+
+.hidden{display:none!important}

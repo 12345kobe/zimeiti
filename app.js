@@ -1,0 +1,414 @@
+(function(){
+  'use strict';
+
+  /* ---------- DOM ---------- */
+  const $ = (s)=>document.querySelector(s);
+  const tabEdit=$('#tabEdit'), tabRun=$('#tabRun');
+  const pageEdit=$('#pageEdit'), pageRun=$('#pageRun');
+  const scriptInput=$('#scriptInput');
+  const view=$('#view'), scrollInner=$('#scrollInner'), emptyTip=$('#emptyTip');
+  const speedEl=$('#speed'), speedVal=$('#speedVal');
+  const fontSizeEl=$('#fontSize'), fontSizeVal=$('#fontSizeVal');
+  const swTraditional=$('#swTraditional'), swEnglish=$('#swEnglish'), swMirror=$('#swMirror');
+  const btnPlay=$('#btnPlay'), btnReset=$('#btnReset'), btnRecord=$('#btnRecord');
+  const sheetMask=$('#sheetMask'), sheet=$('#sheet');
+  const videoInput=$('#videoInput'), toastEl=$('#toast');
+
+  /* ---------- 字体 ---------- */
+  const CN_FONTS={
+    hei:'"PingFang SC","Heiti SC","Microsoft YaHei",sans-serif',
+    kai:'"Kaiti SC","STKaiti",KaiTi,"楷体",serif',
+    song:'"Songti SC",STSong,SimSun,"宋体",serif'
+  };
+  const state={
+    tab:'edit', cnFont:'hei', enFont:'Arial',
+    speed:80, fontSize:52, traditional:false, english:false, mirror:false,
+    running:false, finished:false, offset:0, lastTime:0, contentH:0, raf:0
+  };
+
+  /* ---------- 繁简转换 ---------- */
+  let toTraditional=null;
+  try{
+    if(window.OpenCC && OpenCC.Converter){ toTraditional=OpenCC.Converter({from:'cn',to:'tw'}); }
+  }catch(e){ console.warn('OpenCC 初始化失败',e); }
+
+  function displayText(){
+    let raw=scriptInput.value||'';
+    if(!state.english && state.traditional && toTraditional){
+      try{ raw=toTraditional(raw); }catch(e){}
+    }
+    return raw;
+  }
+
+  /* ---------- Toast ---------- */
+  let toastTimer;
+  function toast(msg,ms=2200){
+    toastEl.textContent=msg;toastEl.classList.add('show');
+    clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove('show'),ms);
+  }
+
+  /* ---------- Tab ---------- */
+  function switchTab(tab){
+    state.tab=tab;
+    tabEdit.classList.toggle('active',tab==='edit');
+    tabRun.classList.toggle('active',tab==='run');
+    pageEdit.classList.toggle('hidden',tab!=='edit');
+    pageRun.classList.toggle('hidden',tab!=='run');
+    if(tab==='run'){ refreshDisplay(); }
+    else{ stop(); }
+  }
+  tabEdit.addEventListener('click',()=>switchTab('edit'));
+  tabRun.addEventListener('click',()=>switchTab('run'));
+
+  /* ---------- 显示 / 测量 ---------- */
+  function applyFont(){
+    let family;
+    if(state.english){ family=`"${state.enFont}",Arial,sans-serif`; }
+    else{ family=CN_FONTS[state.cnFont]; }
+    scrollInner.style.fontFamily=family;
+    scrollInner.style.fontSize=state.fontSize+'px';
+    const hasText=(scriptInput.value||'').trim().length>0;
+    emptyTip.style.display=hasText?'none':'block';
+    view.classList.toggle('idle',!hasText && !state.running);
+  }
+  function refreshDisplay(reset){
+    scrollInner.textContent=displayText();
+    applyFont();
+    measure();
+    if(reset){ state.offset=0; applyTransform(); }
+    else{ state.offset=Math.min(state.offset,Math.max(0,state.contentH)); applyTransform(); }
+  }
+  function measure(){ state.contentH=scrollInner.scrollHeight; }
+  function applyTransform(){
+    const mirror=state.mirror?' scaleX(-1)':'';
+    scrollInner.style.transform=`translateY(${-state.offset}px)${mirror}`;
+  }
+
+  /* ---------- 滚动引擎 ---------- */
+  function tick(t){
+    if(!state.running)return;
+    const dt=t-state.lastTime;state.lastTime=t;
+    state.offset+=state.speed*dt/1000;
+    if(state.offset>=state.contentH){
+      state.offset=state.contentH;applyTransform();stop(true);return;
+    }
+    applyTransform();
+    state.raf=requestAnimationFrame(tick);
+  }
+  function start(){
+    if(!(scriptInput.value||'').trim()){ toast('请先到「编辑台词」输入内容');switchTab('edit');return; }
+    if(state.tab!=='run')switchTab('run');
+    if(state.finished||state.offset>=state.contentH){state.offset=0;applyTransform();}
+    measure();
+    state.running=true;state.finished=false;state.lastTime=performance.now();
+    view.classList.remove('idle');view.classList.add('running');
+    btnPlay.textContent='暂停';
+    state.raf=requestAnimationFrame(tick);
+  }
+  function stop(finished){
+    state.running=false;
+    if(state.raf)cancelAnimationFrame(state.raf);
+    view.classList.remove('running');
+    if(!(scriptInput.value||'').trim())view.classList.add('idle');
+    btnPlay.textContent=finished?'重新播放':'开始';
+    if(finished)state.finished=true;
+  }
+  function reset(){
+    stop();state.offset=0;state.finished=false;applyTransform();
+    btnPlay.textContent='开始';refreshDisplay(true);
+  }
+  btnPlay.addEventListener('click',()=>state.running?stop():start());
+  btnReset.addEventListener('click',reset);
+
+  /* ---------- 控件联动 ---------- */
+  speedEl.addEventListener('input',()=>{state.speed=+speedEl.value;speedVal.textContent=speedEl.value;});
+  fontSizeEl.addEventListener('input',()=>{
+    state.fontSize=+fontSizeEl.value;fontSizeVal.textContent=fontSizeEl.value;
+    scrollInner.style.fontSize=state.fontSize+'px';measure();
+  });
+  scriptInput.addEventListener('input',()=>{ refreshDisplay(true); });
+
+  document.querySelectorAll('#cnFonts button').forEach(b=>b.addEventListener('click',()=>{
+    document.querySelectorAll('#cnFonts button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');state.cnFont=b.dataset.font;applyFont();measure();
+  }));
+  document.querySelectorAll('#enFonts button').forEach(b=>b.addEventListener('click',()=>{
+    document.querySelectorAll('#enFonts button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');state.enFont=b.dataset.font;applyFont();measure();
+  }));
+  function bindSwitch(el,key,after){
+    el.addEventListener('click',()=>{state[key]=!state[key];el.classList.toggle('on',state[key]);if(after)after();});
+  }
+  bindSwitch(swTraditional,'traditional',()=>refreshDisplay(false));
+  bindSwitch(swEnglish,'english',()=>refreshDisplay(false));
+  bindSwitch(swMirror,'mirror',applyTransform);
+
+  /* 空格键开始/暂停 */
+  document.addEventListener('keydown',(e)=>{
+    if(e.code==='Space' && e.target!==scriptInput && state.tab==='run' && !isSheetOpen()){
+      e.preventDefault();state.running?stop():start();
+    }
+  });
+
+  /* ================= 录制模块 ================= */
+  const isIOS=()=>/iP(hone|od|ad)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const isSheetOpen=()=>sheetMask.classList.contains('show');
+  function openSheet(html){sheet.innerHTML=html;sheetMask.classList.add('show');}
+  function closeSheet(){sheetMask.classList.remove('show');}
+  sheetMask.addEventListener('click',(e)=>{if(e.target===sheetMask)closeSheet();});
+
+  function choosePanel(){
+    openSheet(`
+      <h3>选择录制方式</h3>
+      <div class="opt" id="optCapture">
+        <div class="ic">${iconTele()}</div>
+        <div class="tx"><b>提词拍摄</b><span>右上角小窗看自己，左边大字提词，右下录制</span></div>
+      </div>
+      <div class="opt" id="optAudio">
+        <div class="ic">${iconMic()}</div>
+        <div class="tx"><b>录音</b><span>录制声音，可保存到文件</span></div>
+      </div>
+      <div class="opt" id="optVideo">
+        <div class="ic">${iconCam()}</div>
+        <div class="tx"><b>系统相机录像</b><span>调用系统自带相机，高清画质</span></div>
+      </div>
+      <button class="close" id="sheetClose">取消</button>
+    `);
+    sheet.querySelector('#optCapture').onclick=openCapture;
+    sheet.querySelector('#optAudio').onclick=startAudio;
+    sheet.querySelector('#optVideo').onclick=startVideo;
+    sheet.querySelector('#sheetClose').onclick=closeSheet;
+  }
+  btnRecord.addEventListener('click',choosePanel);
+
+  function iconMic(){return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>';}
+  function iconCam(){return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>';}
+  function iconTele(){return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M6 7h9M6 11h12M6 15h7"/><circle cx="19" cy="19" r="3" fill="#FF3B46" stroke="none"/></svg>';}
+
+  /* ---- 录像：系统相机 ---- */
+  function startVideo(){
+    closeSheet();
+    videoInput.value='';
+    videoInput.click();
+    toast('正在打开系统相机，请录制视频');
+  }
+  videoInput.addEventListener('change',()=>{
+    const file=videoInput.files&&videoInput.files[0];
+    if(!file)return;
+    showResult(file,'video');
+  });
+
+  /* ---- 提词拍摄：右上小窗 + 左侧大字提词 + 居中录制 ---- */
+  const captureUI=$('#captureUI'), capVideo=$('#capVideo'), capScroll=$('#capScroll');
+  const capRec=$('#capRec'), capTimer=$('#capTimer'), capResult=$('#capResult'), capPreview=$('#capPreview');
+  let camStream=null, capRecorder=null, capChunks=[], capTimerId=null, capSeconds=0;
+  let capRaf=0, capOffset=0, capLastTime=0, capScrolling=false, capFile=null, capPreviewUrl=null;
+
+  function applyCapTransform(){ capScroll.style.transform=`translateY(${-capOffset}px)`; }
+  function renderCapScroll(){
+    capScroll.textContent=displayText();
+    capScroll.style.fontFamily=state.english?(`"${state.enFont}",Arial,sans-serif`):CN_FONTS[state.cnFont];
+    capScroll.style.fontSize=state.fontSize+'px';
+    capOffset=0;applyCapTransform();
+  }
+  function capTick(t){
+    if(!capScrolling)return;
+    const dt=t-capLastTime;capLastTime=t;
+    capOffset+=state.speed*dt/1000;
+    const h=capScroll.scrollHeight;
+    if(capOffset>=h){capOffset=h;applyCapTransform();capScrolling=false;return;}
+    applyCapTransform();capRaf=requestAnimationFrame(capTick);
+  }
+  function startCapScroll(){
+    cancelAnimationFrame(capRaf);renderCapScroll();
+    capScrolling=true;capLastTime=performance.now();capRaf=requestAnimationFrame(capTick);
+  }
+  function updateCapTime(){
+    capTimer.textContent=String(Math.floor(capSeconds/60)).padStart(2,'0')+':'+String(capSeconds%60).padStart(2,'0');
+  }
+  function openCapture(){
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){
+      toast('当前浏览器不支持拍摄，请用手机浏览器打开');return;
+    }
+    closeSheet();stop();
+    navigator.mediaDevices.getUserMedia({
+      video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},
+      audio:true
+    }).then(stream=>{
+      camStream=stream;capVideo.srcObject=stream;
+      captureUI.classList.remove('hidden');
+      capResult.classList.add('hidden');
+      capRec.classList.remove('recording');capRec.textContent='';
+      capTimer.classList.add('hidden');
+      $('#capHint').textContent='点中间按钮开始录制';
+      startCapScroll();capVideo.play().catch(()=>{});
+    }).catch(()=>{toast('未能获取相机/麦克风权限，请在弹窗中允许');});
+  }
+  function closeCapture(){
+    cancelAnimationFrame(capRaf);capScrolling=false;
+    if(capRecorder&&capRecorder.state!=='inactive'){try{capRecorder.stop();}catch(e){}}
+    if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}
+    capVideo.srcObject=null;
+    if(capTimerId)clearInterval(capTimerId);
+    if(capPreviewUrl){URL.revokeObjectURL(capPreviewUrl);capPreviewUrl=null;}
+    captureUI.classList.add('hidden');
+  }
+  $('#capBack').onclick=closeCapture;
+  $('#capExit').onclick=closeCapture;
+  capRec.onclick=function(){
+    if(capRecorder&&capRecorder.state==='recording'){capRecorder.stop();return;}
+    if(!camStream){toast('相机尚未就绪');return;}
+    capChunks=[];
+    let mime='';
+    const cand=['video/mp4','video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+    for(const m of cand){if(MediaRecorder.isTypeSupported(m)){mime=m;break;}}
+    try{capRecorder=new MediaRecorder(camStream,mime?{mimeType:mime}:undefined);}
+    catch(e){toast('录制启动失败');return;}
+    capRecorder.ondataavailable=(e)=>{if(e.data&&e.data.size)capChunks.push(e.data);};
+    capRecorder.onstop=()=>{
+      if(capTimerId)clearInterval(capTimerId);
+      capTimer.classList.add('hidden');capRec.classList.remove('recording');
+      $('#capHint').textContent='点中间按钮开始录制';
+      const type=capRecorder.mimeType||mime||'video/webm';
+      const ext=type.indexOf('mp4')>=0?'mp4':'webm';
+      const blob=new Blob(capChunks,{type});
+      capFile=new File([blob],`自媒体提词-${stamp()}.${ext}`,{type});
+      if(capPreviewUrl)URL.revokeObjectURL(capPreviewUrl);
+      capPreviewUrl=URL.createObjectURL(capFile);capPreview.src=capPreviewUrl;
+      capResult.classList.remove('hidden');
+    };
+    capRecorder.start(200);
+    capRec.classList.add('recording');
+    capTimer.classList.remove('hidden');capSeconds=0;updateCapTime();
+    capTimerId=setInterval(()=>{capSeconds++;updateCapTime();},1000);
+    $('#capHint').textContent='正在录制，点中间按钮停止';
+  };
+  $('#capSave').onclick=function(){
+    if(!capFile)return;
+    currentFile=capFile;currentType='video';saveMedia();
+  };
+  $('#capAgain').onclick=function(){
+    capPreview.pause();capResult.classList.add('hidden');
+    capRec.classList.remove('recording');capTimer.classList.add('hidden');
+    $('#capHint').textContent='点中间按钮开始录制';
+    startCapScroll();
+  };
+
+  /* ---- 录音：MediaRecorder ---- */
+  let mediaRecorder=null, audioChunks=[], recTimer=null, recSeconds=0, audioStream=null;
+  function startAudio(){
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){
+      toast('当前环境不支持录音，请用手机浏览器打开');return;
+    }
+    openSheet(`
+      <div class="rec-panel">
+        <div class="big-dot"></div>
+        <div class="rec-time" id="recTime">00:00</div>
+        <div class="rec-tip">正在录音…再次点击停止</div>
+        <button class="btn primary" id="stopRec" style="flex:none;width:100%">停止录音</button>
+      </div>
+    `);
+    navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
+      audioStream=stream;audioChunks=[];
+      let mime='';
+      const cand=['audio/mp4','audio/webm;codecs=opus','audio/webm'];
+      for(const m of cand){if(MediaRecorder.isTypeSupported(m)){mime=m;break;}}
+      mediaRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+      mediaRecorder.ondataavailable=(e)=>{if(e.data&&e.data.size)audioChunks.push(e.data);};
+      mediaRecorder.onstop=()=>{
+        if(audioStream){audioStream.getTracks().forEach(t=>t.stop());audioStream=null;}
+        clearInterval(recTimer);
+        const type=mediaRecorder.mimeType||mime||'audio/webm';
+        const ext=type.indexOf('mp4')>=0?'m4a':'webm';
+        const blob=new Blob(audioChunks,{type});
+        const file=new File([blob],`自媒体录音-${stamp()}.${ext}`,{type});
+        showResult(file,'audio');
+      };
+      mediaRecorder.start();
+      recSeconds=0;updateRecTime();
+      recTimer=setInterval(()=>{recSeconds++;updateRecTime();},1000);
+      sheet.querySelector('#stopRec').onclick=()=>{
+        if(mediaRecorder&&mediaRecorder.state!=='inactive')mediaRecorder.stop();
+      };
+    }).catch(()=>{closeSheet();toast('未能获取麦克风权限，请在弹窗中允许');});
+  }
+  function updateRecTime(){
+    const el=sheet.querySelector('#recTime');
+    if(el)el.textContent=String(Math.floor(recSeconds/60)).padStart(2,'0')+':'+String(recSeconds%60).padStart(2,'0');
+  }
+
+  /* ---- 结果面板 ---- */
+  let currentFile=null,currentType=null,objectUrl=null;
+  function showResult(file,type){
+    currentFile=file;currentType=type;
+    if(objectUrl)URL.revokeObjectURL(objectUrl);
+    objectUrl=URL.createObjectURL(file);
+    const preview=type==='video'
+      ? `<video class="media-preview" src="${objectUrl}" controls playsinline></video>`
+      : `<audio style="width:100%;margin-bottom:14px" src="${objectUrl}" controls></audio>`;
+    const note=isIOS()
+      ? 'iPhone：点「保存到相册 / 文件」后在分享面板选择「存储视频」存入相册；音频请选择「存储到文件」。用系统相机录像时，相机一般也会自动存入相册。'
+      : '安卓：点「保存到相册 / 文件」后在分享面板选择图库/文件；或下载到「下载」目录后在相册中查看。';
+    openSheet(`
+      <h3>${type==='video'?'录像':'录音'}完成</h3>
+      ${preview}
+      <div class="result-actions">
+        <button class="btn primary" id="doSave">保存到相册 / 文件</button>
+        <button class="btn ghost" id="doAgain">重录</button>
+      </div>
+      <p class="save-note">${note}</p>
+      <button class="close" id="sheetClose">关闭</button>
+    `);
+    sheet.querySelector('#doSave').onclick=()=>saveMedia();
+    sheet.querySelector('#doAgain').onclick=choosePanel;
+    sheet.querySelector('#sheetClose').onclick=()=>{closeSheet();};
+  }
+
+  function stamp(){
+    const d=new Date(),p=(n)=>String(n).padStart(2,'0');
+    return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  }
+  function makeFile(){
+    if(currentFile instanceof File && currentFile.name)return currentFile;
+    return new File([currentFile],currentFile.name||`自媒体-${stamp()}`,{type:currentFile.type});
+  }
+  async function saveMedia(){
+    if(!currentFile)return;
+    const file=makeFile();
+    try{
+      if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
+        await navigator.share({files:[file],title:'自媒体录制'});
+        toast('已调起分享，请选择保存位置');
+        return;
+      }
+    }catch(e){ if(e && e.name==='AbortError'){return;} /* 继续兜底下载 */ }
+    try{
+      const url=URL.createObjectURL(file);
+      const a=document.createElement('a');a.href=url;a.download=file.name;
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),4000);
+      toast('已下载，请到「下载/文件」中查看');
+    }catch(e){ toast('保存失败，请尝试长按视频另存'); }
+  }
+
+  /* 页面卸载清理 */
+  window.addEventListener('beforeunload',()=>{
+    stop();
+    if(objectUrl)URL.revokeObjectURL(objectUrl);
+    if(audioStream)audioStream.getTracks().forEach(t=>t.stop());
+    if(camStream)camStream.getTracks().forEach(t=>t.stop());
+    if(capPreviewUrl)URL.revokeObjectURL(capPreviewUrl);
+  });
+
+  /* ---------- 初始化 ---------- */
+  // 记住访问凭据：首次用带 sharecode 的链接打开时存本地，便于日后重建会话
+  try{
+    const sc=new URLSearchParams(location.search).get('sharecode');
+    if(sc)localStorage.setItem('zimeiti_sharecode',sc);
+  }catch(e){}
+
+  speedVal.textContent=speedEl.value;
+  fontSizeVal.textContent=fontSizeEl.value;
+  refreshDisplay(true);
+  if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
+})();
