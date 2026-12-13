@@ -480,5 +480,47 @@
   speedVal.textContent=speedEl.value;
   fontSizeVal.textContent=fontSizeEl.value;
   refreshDisplay(true);
-  if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
+
+  /* ---------- 版本号（与 sw.js 的 VERSION 保持一致） ---------- */
+  const APP_VERSION='v2.0';
+  const verEl=$('#appVer');
+  if(verEl)verEl.textContent=APP_VERSION;
+
+  /* ---------- 自动更新：发现新版本提示并一键刷新 ---------- */
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').then((reg)=>{
+      // 每次打开主动检查更新
+      reg.update().catch(()=>{});
+      let refreshing=false;
+      navigator.serviceWorker.addEventListener('controllerchange',()=>{
+        if(refreshing)return;refreshing=true;
+        location.reload();
+      });
+      // 检测已下载等待中的新版本
+      function checkUpdate(){
+        const w=reg.waiting||reg.installing;
+        if(reg.waiting){ showUpdateBar(reg.waiting); }
+      }
+      checkUpdate();
+      reg.addEventListener('updatefound',()=>{
+        const nw=reg.installing;
+        if(!nw)return;
+        nw.addEventListener('statechange',()=>{
+          if(nw.state==='installed' && navigator.serviceWorker.controller){ showUpdateBar(nw); }
+        });
+      });
+    }).catch(()=>{});
+  }
+  function showUpdateBar(worker){
+    if(document.getElementById('updateBar'))return;
+    const bar=document.createElement('div');
+    bar.id='updateBar';
+    bar.style.cssText='position:fixed;top:0;left:0;right:0;z-index:999;background:#0F6FE8;color:#fff;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;font-family:"PingFang SC","Heiti SC",sans-serif;font-size:14px;box-shadow:0 2px 10px rgba(0,0,0,.2)';
+    bar.innerHTML='<span>新版本已就绪</span><button style="background:#fff;color:#0F6FE8;padding:6px 16px;border-radius:8px;font-weight:700;font-size:13px">立即更新</button>';
+    bar.querySelector('button').onclick=()=>{
+      worker.postMessage({type:'SKIP_WAITING'});
+      bar.remove();
+    };
+    document.body.appendChild(bar);
+  }
 })();
