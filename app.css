@@ -206,7 +206,7 @@ input[type=range]{flex:1;accent-color:var(--blue);height:6px}
 /* 提词区：占左侧大区域，底部给录制按钮留空，不挡字 */
 .cap-prompt{
   position:absolute;top:58px;bottom:112px;left:14px;right:30%;
-  overflow:hidden;
+  overflow:hidden;touch-action:none;cursor:grab;
 }
 .cap-scroll{
   position:absolute;top:0;left:0;right:0;

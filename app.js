@@ -22,7 +22,7 @@
   };
   const state={
     tab:'edit', cnFont:'hei', enFont:'Arial',
-    speed:80, fontSize:52, traditional:false, english:false, mirror:false,
+    speed:20, fontSize:25, traditional:false, english:false, mirror:false,
     running:false, finished:false, offset:0, lastTime:0, contentH:0, raf:0
   };
 
@@ -201,7 +201,7 @@
   /* ---- 提词拍摄：右上小窗 + 左侧大字提词 + 居中录制 ---- */
   const captureUI=$('#captureUI'), capVideo=$('#capVideo'), capScroll=$('#capScroll'), capPrompt=$('#capPrompt');
   const capRec=$('#capRec'), capTimer=$('#capTimer'), capResult=$('#capResult'), capPreview=$('#capPreview');
-  let camStream=null, capRecorder=null, capChunks=[], capTimerId=null, capSeconds=0;
+  let camStream=null, capRecordStream=null, capRecorder=null, capChunks=[], capTimerId=null, capSeconds=0;
   let capRaf=0, capOffset=0, capLastTime=0, capScrolling=false, capFile=null, capPreviewUrl=null;
 
   function applyCapTransform(){ capScroll.style.transform=`translateY(${-capOffset}px)`; }
@@ -244,9 +244,24 @@
     closeSheet();stop();
     navigator.mediaDevices.getUserMedia({
       video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},
-      audio:true
-    }).then(stream=>{
+      audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}
+    }).then(async (stream)=>{
       camStream=stream;capVideo.srcObject=stream;
+      // 音频增益：确保音轨进来且音量足够，避免存相册后无声
+      capRecordStream=stream;
+      try{
+        const AC=window.AudioContext||window.webkitAudioContext;
+        if(AC && stream.getAudioTracks().length){
+          if(!window._zctx)window._zctx=new AC();
+          const ctx=window._zctx;if(ctx.state==='suspended')await ctx.resume();
+          const src=ctx.createMediaStreamSource(stream);
+          const gain=ctx.createGain();gain.gain.value=3.0;
+          const dest=ctx.createMediaStreamDestination();
+          src.connect(gain);gain.connect(dest);
+          const mixed=new MediaStream([...stream.getVideoTracks(),...dest.stream.getAudioTracks()]);
+          capRecordStream=mixed;
+        }
+      }catch(e){console.warn('录像音频增益失败，使用原始流',e);}
       captureUI.classList.remove('hidden');
       capResult.classList.add('hidden');
       capRec.classList.remove('recording');capRec.textContent='';
@@ -271,12 +286,18 @@
     if(capRecorder&&capRecorder.state==='recording'){capRecorder.stop();return;}
     if(!camStream){toast('相机尚未就绪');return;}
     capChunks=[];
+    const recStream=capRecordStream||camStream;
     let mime='';
-    const cand=['video/mp4','video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
-    for(const m of cand){if(MediaRecorder.isTypeSupported(m)){mime=m;break;}}
-    try{capRecorder=new MediaRecorder(camStream,mime?{mimeType:mime}:undefined);}
-    catch(e){toast('录制启动失败');return;}
+    // 优先带明确音视频编码的类型，保证音轨被写入
+    const cand=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm','video/mp4'];
+    for(const m of cand){if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)){mime=m;break;}}
+    try{
+      capRecorder=mime
+        ? new MediaRecorder(recStream,{mimeType:mime,videoBitsPerSecond:2500000,audioBitsPerSecond:128000})
+        : new MediaRecorder(recStream);
+    }catch(e){toast('录制启动失败');return;}
     capRecorder.ondataavailable=(e)=>{if(e.data&&e.data.size)capChunks.push(e.data);};
+    capRecorder.onerror=(e)=>{toast('录制出错:'+(e.error&&e.error.name||'未知'));};
     capRecorder.onstop=()=>{
       if(capTimerId)clearInterval(capTimerId);
       pauseCapScroll();   // 结束录制时暂停提词滚动
@@ -297,11 +318,42 @@
     renderCapScroll(true);startCapScroll();   // 开始录制时台词从头滚动
     $('#capHint').textContent='录制中 · 轻点提词区可暂停滚动';
   };
-  // 轻点提词区暂停/继续滚动（设置面板打开时不响应）
-  capPrompt.addEventListener('click',()=>{
+  // 提词区手势：按住拖动可把字幕定位到任意位置；轻点则暂停/继续滚动
+  let capDrag=null;
+  capPrompt.addEventListener('pointerdown',(e)=>{
     if(!$('#capSettings').classList.contains('hidden'))return;
-    toggleCapScroll();
+    if(!$('#capResult').classList.contains('hidden'))return;
+    capDrag={id:e.pointerId,startY:e.clientY,startOffset:capOffset,wasScrolling:capScrolling,moved:false};
+    try{capPrompt.setPointerCapture(e.pointerId);}catch(err){}
   });
+  capPrompt.addEventListener('pointermove',(e)=>{
+    if(!capDrag||e.pointerId!==capDrag.id)return;
+    const dy=e.clientY-capDrag.startY;
+    if(Math.abs(dy)>4){
+      if(!capDrag.moved)pauseCapScroll();   // 确认为拖动后暂停自动滚动
+      capDrag.moved=true;
+    }
+    if(capDrag.moved){
+      const max=Math.max(0,capScroll.scrollHeight);
+      capOffset=Math.min(max,Math.max(0,capDrag.startOffset-dy)); // 手指上滑→内容上移
+      applyCapTransform();
+    }
+  });
+  capPrompt.addEventListener('pointerup',(e)=>{
+    if(!capDrag||e.pointerId!==capDrag.id)return;
+    const {moved,wasScrolling}=capDrag;capDrag=null;
+    if(!moved){
+      // 轻点：暂停/继续切换
+      if(wasScrolling){pauseCapScroll();toast('提词已暂停');}
+      else{
+        if(capOffset>=capScroll.scrollHeight-1){capOffset=0;applyCapTransform();}
+        startCapScroll();toast('提词继续');
+      }
+    }else{
+      toast('已定位，轻点字幕继续');
+    }
+  });
+  capPrompt.addEventListener('pointercancel',()=>{capDrag=null;});
   $('#capSave').onclick=function(){
     if(!capFile)return;
     currentFile=capFile;currentType='video';saveMedia();
@@ -378,13 +430,35 @@
         <button class="btn primary" id="stopRec" style="flex:none;width:100%">停止录音</button>
       </div>
     `);
-    navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
+    navigator.mediaDevices.getUserMedia({
+      audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}
+    }).then(async (stream)=>{
       audioStream=stream;audioChunks=[];
+      // 用 AudioContext 中转并放大音量，避免 iOS 静音会话导致录出来无声
+      let recordStream=stream;
+      try{
+        const AC=window.AudioContext||window.webkitAudioContext;
+        if(AC){
+          if(!window._zctx)window._zctx=new AC();
+          const ctx=window._zctx;
+          if(ctx.state==='suspended')await ctx.resume();
+          const src=ctx.createMediaStreamSource(stream);
+          const gain=ctx.createGain();gain.gain.value=3.0;   // 放大 microphone 音量
+          const dest=ctx.createMediaStreamDestination();
+          src.connect(gain);gain.connect(dest);
+          recordStream=dest.stream;
+        }
+      }catch(e){console.warn('音频增益处理失败，使用原始流',e);}
+
       let mime='';
-      const cand=['audio/mp4','audio/webm;codecs=opus','audio/webm'];
-      for(const m of cand){if(MediaRecorder.isTypeSupported(m)){mime=m;break;}}
-      mediaRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+      // iOS Safari 更稳妥：优先 webm/opus，其次 mp4；用 isTypeSupported 精确判断
+      const cand=['audio/webm;codecs=opus','audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm'];
+      for(const m of cand){if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)){mime=m;break;}}
+      try{
+        mediaRecorder=mime?new MediaRecorder(recordStream,{mimeType:mime,audioBitsPerSecond:128000}):new MediaRecorder(recordStream);
+      }catch(e){ mediaRecorder=new MediaRecorder(recordStream); }
       mediaRecorder.ondataavailable=(e)=>{if(e.data&&e.data.size)audioChunks.push(e.data);};
+      mediaRecorder.onerror=(e)=>{toast('录音出错:'+(e.error&&e.error.name||'未知'));};
       mediaRecorder.onstop=()=>{
         if(audioStream){audioStream.getTracks().forEach(t=>t.stop());audioStream=null;}
         clearInterval(recTimer);
@@ -394,7 +468,7 @@
         const file=new File([blob],`自媒体录音-${stamp()}.${ext}`,{type});
         showResult(file,'audio');
       };
-      mediaRecorder.start();
+      mediaRecorder.start(200);   // 定时切片，避免部分浏览器只在停止时给一次数据导致丢音
       recSeconds=0;updateRecTime();
       recTimer=setInterval(()=>{recSeconds++;updateRecTime();},1000);
       sheet.querySelector('#stopRec').onclick=()=>{
@@ -482,7 +556,7 @@
   refreshDisplay(true);
 
   /* ---------- 版本号（与 sw.js 的 VERSION 保持一致） ---------- */
-  const APP_VERSION='v2.0';
+  const APP_VERSION='v2.1';
   const verEl=$('#appVer');
   if(verEl)verEl.textContent=APP_VERSION;
 
