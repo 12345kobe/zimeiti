@@ -136,17 +136,17 @@
     <p class="ex-note">不同方案生成的成品规格不同；录完保存时会调起系统分享面板，在面板里选微信 / 抖音 / 相册等目标。网页无法自动跳进某个 App 直接发布。</p>
   </section>
 
-  <!-- 播放控制 -->
-  <div class="playbar">
-    <button class="btn primary" id="btnPlay">开始</button>
-    <button class="btn ghost" id="btnReset">重置</button>
-  </div>
-
-  <!-- 底部录制栏 -->
-  <div class="recordbar">
-    <button class="record-btn" id="btnRecord">
-      <span class="dot"></span> 录制（录音 / 录像）
-    </button>
+  <!-- 底部悬浮控制区（开始/重置/录制 始终可见） -->
+  <div class="dock" id="dock">
+    <div class="playbar">
+      <button class="btn primary" id="btnPlay">开始</button>
+      <button class="btn ghost" id="btnReset">重置</button>
+    </div>
+    <div class="recordbar">
+      <button class="record-btn" id="btnRecord">
+        <span class="dot"></span> 录制（录音 / 录像）
+      </button>
+    </div>
   </div>
 
 </div>
