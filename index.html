@@ -199,16 +199,27 @@
       <div class="cs-row cs-toggle"><label>繁体字</label><div class="switch" id="capTrad"></div></div>
       <div class="cs-row cs-toggle"><label>英文模式</label><div class="switch" id="capEn"></div></div>
       <div class="cs-row cs-toggle"><label>镜像翻转</label><div class="switch" id="capMirror"></div></div>
-      <div class="cs-row"><label>美颜预设</label><div class="cs-seg beauty-presets" id="capBeautyPreset">
+      <div class="cs-row"><label>摄像头</label><div class="cs-seg" id="capFacing"><button class="on" data-facing="user">前置自拍</button><button data-facing="environment">后置景物</button></div></div>
+      <p class="cs-tip">轻点提词区可暂停/继续；拖动字幕可定位；点录制键开始/结束。点顶部「✨ 美颜」可边看脸边调美颜。</p>
+    </div>
+  </div>
+
+  <!-- 美颜实时预览面板：浮在底部，右上角摄像头小窗始终可见 -->
+  <div class="beauty-panel hidden" id="beautyPanel">
+    <div class="bp-head">
+      <span>✨ 美颜调节 · 看右上角实时预览</span>
+      <button id="beautyPanelClose">收起</button>
+    </div>
+    <div class="bp-body">
+      <div class="bp-row"><label>预设</label><div class="cs-seg beauty-presets" id="capBeautyPreset">
         <button class="on" data-preset="natural">自然</button>
         <button data-preset="fair">白皙</button>
         <button data-preset="soft">柔雾</button>
         <button data-preset="vivid">红润</button>
         <button data-preset="off">关闭</button>
       </div></div>
-      <div class="cs-row"><label>美颜强度</label><input type="range" id="capBeauty" min="0" max="100" value="45"><span class="cs-val" id="capBeautyVal">45</span></div>
-      <div class="cs-row"><label>摄像头</label><div class="cs-seg" id="capFacing"><button class="on" data-facing="user">前置自拍</button><button data-facing="environment">后置景物</button></div></div>
-      <p class="cs-tip">轻点提词区可暂停/继续；拖动字幕可定位；点录制键开始/结束。美颜会让画面更明亮柔和，并录进成片。</p>
+      <div class="bp-row"><label>强度</label><input type="range" id="capBeauty" min="0" max="100" value="45"><span class="cs-val" id="capBeautyVal">45</span></div>
+      <div class="bp-row"><label>摄像头</label><div class="cs-seg" id="capFacing"><button class="on" data-facing="user">前置自拍</button><button data-facing="environment">后置景物</button></div></div>
     </div>
   </div>
 
@@ -219,7 +230,7 @@
       <button class="cap-rbtn" id="capAgain">重录</button>
       <button class="cap-rbtn" id="capExit">关闭</button>
     </div>
-    <p class="cap-note">录的是干净的本人画面，提词文字只给你看、不会录进视频。</p>
+    <p class="cap-note">音视频同源录制，画面与声音同步；提词文字只给你看、不会录进视频。美颜为拍摄时预览效果，成片为清晰原始画面。</p>
   </div>
 
   <canvas id="capCanvas" class="hidden"></canvas>

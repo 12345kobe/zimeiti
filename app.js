@@ -325,55 +325,16 @@
     navigator.mediaDevices.getUserMedia({
       video:videoConstraints(),
       audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}
-    }).then(async (stream)=>{
+    }).then((stream)=>{
       camStream=stream;
-      // 音频增益：确保音轨进来且音量足够，避免存相册后无声
-      let audioOut=stream.getAudioTracks();
-      try{
-        const AC=window.AudioContext||window.webkitAudioContext;
-        if(AC && stream.getAudioTracks().length){
-          if(!window._zctx)window._zctx=new AC();
-          const ctx=window._zctx;if(ctx.state==='suspended')await ctx.resume();
-          const src=ctx.createMediaStreamSource(stream);
-          const gain=ctx.createGain();gain.gain.value=3.0;
-          const dest=ctx.createMediaStreamDestination();
-          src.connect(gain);gain.connect(dest);
-          audioOut=dest.stream.getAudioTracks();
-        }
-      }catch(e){console.warn('录像音频增益失败，使用原始音轨',e);}
-
-      // 美颜 + 分辨率：用画布逐帧绘制摄像头画面，滤镜会被画进成片
-      const canvas=$('#capCanvas');
-      const vt=stream.getVideoTracks()[0];
-      const settings=(vt&&vt.getSettings&&vt.getSettings())||{};
-      const vw=settings.width||1280, vh=settings.height||720;
-      canvas.width=vw;canvas.height=vh;
-      const ctx2=canvas.getContext('2d');
-      drawVideo=document.createElement('video');
-      drawVideo.srcObject=stream;drawVideo.muted=true;drawVideo.playsInline=true;
-      try{await drawVideo.play();}catch(e){}
-      // 画布只做美颜，不镜像；镜像交给预览的 CSS，成片保持原始方向（与旧版一致）
-      function drawFrame(){
-        if(!camStream){return;}
-        try{
-          ctx2.filter=beautyFilter();
-          ctx2.drawImage(drawVideo,0,0,vw,vh);
-        }catch(e){}
-        beautyRaf=requestAnimationFrame(drawFrame);
-      }
-      cancelAnimationFrame(beautyRaf);drawFrame();
-
-      // 预览用小窗显示画布（带美颜），录制源为画布流 + 增益音轨
-      let canvasStream=null;
-      try{ canvasStream=canvas.captureStream(30); }catch(e){ console.warn('captureStream不可用',e); }
-      if(canvasStream){
-        capVideo.srcObject=canvasStream;
-        capRecordStream=new MediaStream([...canvasStream.getVideoTracks(),...audioOut]);
-      }else{
-        // 画布流不可用则退回原始视频流（无美颜成片）
-        capVideo.srcObject=stream;
-        capRecordStream=new MediaStream([...stream.getVideoTracks(),...audioOut]);
-      }
+      // ===== 音画同源直录：视频与音频共用同一个 getUserMedia 流 =====
+      // 不再经 canvas.captureStream / AudioContext 中转——那是音画不同步的根源
+      // （两条轨各自缓冲、时间基准不同）。原始流交给 MediaRecorder，天然同步。
+      capRecordStream=stream;
+      capVideo.srcObject=stream;
+      // 美颜以 CSS filter 实时作用于预览画面：拖动滑块/切预设立刻看到脸部变化，
+      // 且不参与录制管线，不引入任何延迟。
+      applyPreviewBeauty();
       captureUI.classList.remove('hidden');
       capResult.classList.add('hidden');
       capRec.classList.remove('recording');capRec.textContent='';
@@ -406,11 +367,13 @@
     let mime='';
     const MP4=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1,mp4a','video/mp4'];
     const WEBM=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
-    // 按用户选的格式排优先级；auto 时 iOS 走 mp4、安卓走 webm
+    // iOS 强制 MP4（H.264/AAC）——WebM 存不进照片 App，这是存相册失败的主因之一
+    // 安卓尊重用户选择。auto 时 iOS=mp4 / 安卓=webm
     let cand;
-    if(state.format==='mp4') cand=[...MP4,...WEBM];
+    if(isIOS()) cand=[...MP4,...WEBM];
+    else if(state.format==='mp4') cand=[...MP4,...WEBM];
     else if(state.format==='webm') cand=[...WEBM,...MP4];
-    else cand=isIOS()?[...MP4,...WEBM]:[...WEBM,...MP4];
+    else cand=[...WEBM,...MP4];
     for(const m of cand){if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)){mime=m;break;}}
     const BITRATE={'480p':1200000,'720p':2500000,'1080p':4500000}[state.resolution]||2500000;
     try{
@@ -425,10 +388,13 @@
       pauseCapScroll();   // 结束录制时暂停提词滚动
       capTimer.classList.add('hidden');capRec.classList.remove('recording');
       $('#capHint').textContent='录制已结束，点中间按钮可再录';
-      const type=capRecorder.mimeType||mime||'video/webm';
-      const ext=type.indexOf('mp4')>=0?'mp4':'webm';
+      const rawType=capRecorder.mimeType||mime||'video/webm';
+      // 关键：File/Blob 的 type 必须是不带 codecs 参数的干净主类型，
+      // 否则 iOS 系统分享面板把它当未知文件，不显示「存储视频」→ 存不进相册
+      const type=rawType.split(';')[0].trim()||'video/mp4';
+      const ext=rawType.indexOf('mp4')>=0?'mp4':'webm';
       const blob=new Blob(capChunks,{type});
-      capFile=new File([blob],`自媒体提词-${stamp()}.${ext}`,{type});
+      capFile=new File([blob],`自媒体提词-${stamp()}.${ext}`,{type,lastModified:Date.now()});
       if(capPreviewUrl)URL.revokeObjectURL(capPreviewUrl);
       capPreviewUrl=URL.createObjectURL(capFile);capPreview.src=capPreviewUrl;
       capResult.classList.remove('hidden');
@@ -542,6 +508,10 @@
   });
 
   /* ---- 美颜强度 / 预设 / 前后摄 / 快捷按钮 ---- */
+  // 美颜实时作用于预览画面（CSS filter，不进录制管线、零延迟）
+  function applyPreviewBeauty(){
+    capVideo.style.filter=beautyFilter();
+  }
   function updateBeautyBtn(){
     const b=$('#capBeautyBtn');
     const p=BEAUTY_PRESETS[state.beautyPreset]||BEAUTY_PRESETS.natural;
@@ -549,6 +519,7 @@
     b.classList.toggle('on',active);
     b.classList.toggle('off',!active);
     b.textContent=active?('✨ '+p.name):'✨ 美颜关';
+    applyPreviewBeauty();
   }
   function syncBeautyPresetUI(){
     document.querySelectorAll('#capBeautyPreset button').forEach(b=>{
@@ -560,10 +531,13 @@
     // 前置自拍预览镜像（照镜子），后置景物不镜像
     capVideo.classList.toggle('mirror',state.facing==='user');
   }
+  const beautyPanel=$('#beautyPanel');
   $('#capBeautyBtn').addEventListener('click',()=>{
-    state.beautyOn=!state.beautyOn;persistSettings();updateBeautyBtn();
-    toast(state.beautyOn?'美颜已开启':'美颜已关闭');
+    // 打开美颜面板：边拖滑块边看右上角摄像头小窗里的实时变化
+    beautyPanel.classList.remove('hidden');
+    applyPreviewBeauty();
   });
+  $('#beautyPanelClose').addEventListener('click',()=>beautyPanel.classList.add('hidden'));
   $('#capBeauty').addEventListener('input',()=>{
     state.beauty=+$('#capBeauty').value;$('#capBeautyVal').textContent=state.beauty;
     if(state.beauty>0)state.beautyOn=true;
@@ -803,7 +777,7 @@
   });
 
   /* ---------- 版本号（与 sw.js 的 VERSION 保持一致） ---------- */
-  const APP_VERSION='v2.5';
+  const APP_VERSION='v2.6';
   const verEl=$('#appVer');
   if(verEl)verEl.textContent=APP_VERSION;
 

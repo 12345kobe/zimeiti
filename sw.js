@@ -1,4 +1,4 @@
-const CACHE = 'zimeiti-v9';
+const CACHE = 'zimeiti-v10';
 const ASSETS = [
   './',
   './index.html',
