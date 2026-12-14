@@ -317,34 +317,60 @@
   function updateCapTime(){
     capTimer.textContent=String(Math.floor(capSeconds/60)).padStart(2,'0')+':'+String(capSeconds%60).padStart(2,'0');
   }
-  function openCapture(){
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){
-      toast('当前浏览器不支持拍摄，请用手机浏览器打开');return;
+  /* 逐级降级获取拍摄媒体流：安卓机型差异大，高级音频约束/麦克风被占用/权限未授权
+     都会让 getUserMedia 整体失败。这里从严格到宽松依次尝试，尽力拿到最好的流。 */
+  function getCaptureStream(){
+    const attempts=[
+      ()=>navigator.mediaDevices.getUserMedia({video:videoConstraints(),audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}),
+      ()=>navigator.mediaDevices.getUserMedia({video:videoConstraints(),audio:true}),
+      ()=>navigator.mediaDevices.getUserMedia({video:true,audio:true}),
+      ()=>navigator.mediaDevices.getUserMedia({video:true}),
+      ()=>navigator.mediaDevices.getUserMedia({audio:true})
+    ];
+    let i=0;
+    function next(){
+      if(i>=attempts.length)return Promise.reject(new Error('all media attempts failed'));
+      let p;
+      try{ p=attempts[i++](); }catch(e){ return next(); }
+      return p.catch(()=>next());
     }
+    return next();
+  }
+  /* 只负责显示拍摄界面并初始化提词，与摄像头权限解耦 */
+  function showCaptureUI(hint){
+    captureUI.classList.remove('hidden');
+    capResult.classList.add('hidden');
+    capRec.classList.remove('recording');capRec.textContent='';
+    capTimer.classList.add('hidden');
+    $('#capHint').textContent=hint||'台词已就绪，点中间按钮开始录制';
+    pauseCapScroll();renderCapScroll(true);   // 进入时台词静止在开头，不自动跑
+    updateBeautyBtn();
+    updateFacingUI();
+  }
+  function openCapture(){
     closeSheet();stop();
-    navigator.mediaDevices.getUserMedia({
-      video:videoConstraints(),
-      audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}
-    }).then((stream)=>{
+    // ★ 先显示界面：即使摄像头/麦克风申请失败，安卓用户也能进到拍摄页当提词器用
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){
+      showCaptureUI('当前浏览器不支持拍摄，但仍可当提词器用；录像请用「系统相机录像」');
+      return;
+    }
+    showCaptureUI('正在开启摄像头/麦克风…');
+    getCaptureStream().then((stream)=>{
       camStream=stream;
-      // ===== 音画同源直录：视频与音频共用同一个 getUserMedia 流 =====
-      // 不再经 canvas.captureStream / AudioContext 中转——那是音画不同步的根源
-      // （两条轨各自缓冲、时间基准不同）。原始流交给 MediaRecorder，天然同步。
+      // ===== 音画同源直录：视频与音频共用同一个 getUserMedia 流，天然同步 =====
       capRecordStream=stream;
       capVideo.srcObject=stream;
       // 美颜以 CSS filter 实时作用于预览画面：拖动滑块/切预设立刻看到脸部变化，
       // 且不参与录制管线，不引入任何延迟。
       applyPreviewBeauty();
-      captureUI.classList.remove('hidden');
-      capResult.classList.add('hidden');
-      capRec.classList.remove('recording');capRec.textContent='';
-      capTimer.classList.add('hidden');
       $('#capHint').textContent='台词已就绪，点中间按钮开始录制';
-      pauseCapScroll();renderCapScroll(true);   // 进入时台词静止在开头，不自动跑
       capVideo.play().catch(()=>{});
       updateBeautyBtn();
       updateFacingUI();
-    }).catch(()=>{toast('未能获取相机/麦克风权限，请在弹窗中允许');});
+    }).catch(()=>{
+      $('#capHint').textContent='未能开启摄像头/麦克风，可继续当提词器用；点录制键重试';
+      toast('摄像头/麦克风未开启，点录制键可重试');
+    });
   }
   function closeCapture(){
     cancelAnimationFrame(capRaf);capScrolling=false;
@@ -361,7 +387,16 @@
   $('#capExit').onclick=closeCapture;
   capRec.onclick=function(){
     if(capRecorder&&capRecorder.state==='recording'){capRecorder.stop();return;}
-    if(!camStream){toast('相机尚未就绪');return;}
+    if(!camStream){
+      // 安卓上若此前未拿到权限/流，点录制时主动重试；成功后递归进入下面的录制流程
+      showCaptureUI('正在重新开启摄像头/麦克风…');
+      getCaptureStream().then((stream)=>{
+        camStream=stream;capRecordStream=stream;capVideo.srcObject=stream;
+        applyPreviewBeauty();capVideo.play().catch(()=>{});
+        capRec.onclick();
+      }).catch(()=>toast('仍无法开启摄像头/麦克风，请检查权限后重试'));
+      return;
+    }
     capChunks=[];
     const recStream=capRecordStream||camStream;
     let mime='';
@@ -777,7 +812,7 @@
   });
 
   /* ---------- 版本号（与 sw.js 的 VERSION 保持一致） ---------- */
-  const APP_VERSION='v2.7';
+  const APP_VERSION='v2.8';
   const verEl=$('#appVer');
   if(verEl)verEl.textContent=APP_VERSION;
 
