@@ -288,8 +288,10 @@
     capChunks=[];
     const recStream=capRecordStream||camStream;
     let mime='';
-    // 优先带明确音视频编码的类型，保证音轨被写入
-    const cand=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm','video/mp4'];
+    // iOS 相册只认 mp4，必须让 mp4 排第一；安卓仍优先 webm
+    const cand=isIOS()
+      ? ['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
+      : ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm','video/mp4'];
     for(const m of cand){if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)){mime=m;break;}}
     try{
       capRecorder=mime
@@ -491,13 +493,15 @@
       ? `<video class="media-preview" src="${objectUrl}" controls playsinline></video>`
       : `<audio style="width:100%;margin-bottom:14px" src="${objectUrl}" controls></audio>`;
     const note=isIOS()
-      ? 'iPhone：点「保存到相册 / 文件」后在分享面板选择「存储视频」存入相册；音频请选择「存储到文件」。用系统相机录像时，相机一般也会自动存入相册。'
+      ? (type==='video'
+          ? 'iPhone：点「存入相册」后在弹出的面板里点「存储视频」，即保存到照片 App。（苹果规定网页保存必须经过系统面板点一次，无法完全静默写入）'
+          : 'iPhone：系统照片 App 不支持保存纯音频，录音会存入「文件」App；点「存入文件」后在面板里选「存储到文件」。')
       : '安卓：点「保存到相册 / 文件」后在分享面板选择图库/文件；或下载到「下载」目录后在相册中查看。';
     openSheet(`
       <h3>${type==='video'?'录像':'录音'}完成</h3>
       ${preview}
       <div class="result-actions">
-        <button class="btn primary" id="doSave">保存到相册 / 文件</button>
+        <button class="btn primary" id="doSave">${isIOS()?(type==='video'?'存入相册':'存入文件'):'保存到相册 / 文件'}</button>
         <button class="btn ghost" id="doAgain">重录</button>
       </div>
       <p class="save-note">${note}</p>
@@ -519,13 +523,30 @@
   async function saveMedia(){
     if(!currentFile)return;
     const file=makeFile();
+    const ios=isIOS();
+
+    // ===== iOS：直接调系统分享面板，一步存入相册 =====
+    // 关键：不依赖 canShare（iOS 误判率高，会误落到下载）；
+    // 只传 files、不传 title（否则面板会变成纯文本分享，不显示「存储视频」按钮）
+    if(ios && navigator.share){
+      try{
+        await navigator.share({files:[file]});
+        toast('已在保存面板，点「存储视频」即存入相册');
+        return;
+      }catch(e){
+        if(e && e.name==='AbortError')return;   // 用户主动取消
+        // 其它异常才落到下载兜底
+      }
+    }
+
+    // ===== 安卓：保持原有逻辑不变 =====
     try{
       if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
         await navigator.share({files:[file],title:'自媒体录制'});
         toast('已调起分享，请选择保存位置');
         return;
       }
-    }catch(e){ if(e && e.name==='AbortError'){return;} /* 继续兜底下载 */ }
+    }catch(e){ if(e && e.name==='AbortError'){return;} }
     try{
       const url=URL.createObjectURL(file);
       const a=document.createElement('a');a.href=url;a.download=file.name;
@@ -556,7 +577,7 @@
   refreshDisplay(true);
 
   /* ---------- 版本号（与 sw.js 的 VERSION 保持一致） ---------- */
-  const APP_VERSION='v2.1';
+  const APP_VERSION='v2.2';
   const verEl=$('#appVer');
   if(verEl)verEl.textContent=APP_VERSION;
 
