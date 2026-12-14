@@ -48,7 +48,15 @@ button{cursor:pointer;border:none;background:none;color:inherit}
   font-size:20px;font-weight:800;margin:0;letter-spacing:.5px;color:#111827;
 }
 .titles p{margin:2px 0 0;font-size:12px;color:var(--ink-2)}
-.ver{margin-left:auto;font-size:11px;color:#9AA4B2;font-family:sans-serif}
+.user-chip{
+  margin-left:auto;display:flex;align-items:center;gap:5px;max-width:140px;
+  background:#EAF3FF;color:var(--blue-d);border-radius:20px;
+  padding:6px 12px;font-family:"PingFang SC","Heiti SC",sans-serif;
+  font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;
+}
+.user-chip .uc-ava{font-size:14px;flex:none}
+.user-chip #userNameText{overflow:hidden;text-overflow:ellipsis}
+.ver{font-size:11px;color:#9AA4B2;font-family:sans-serif;flex:none}
 
 /* 模式切换 */
 .tabs{display:flex;gap:8px;padding:14px 18px 0}
@@ -328,6 +336,43 @@ input[type=range]{flex:1;accent-color:var(--blue);height:6px}
 .preset.on{background:#EAF3FF;border-color:var(--blue)}
 .preset.on b{color:var(--blue-d)}
 .ex-note{font-size:11px;color:var(--ink-2);line-height:1.6;margin:0}
+
+/* 美颜预设按钮：允许折行、紧凑 */
+.cs-seg.beauty-presets button{padding:7px 10px}
+
+/* ========== 本地登录层 ========== */
+.login-mask{
+  position:fixed;inset:0;z-index:200;background:#FFFFFF;
+  display:flex;align-items:center;justify-content:center;padding:24px;
+}
+.login-mask.hidden{display:none}
+.login-card{
+  width:100%;max-width:380px;text-align:center;
+  display:flex;flex-direction:column;align-items:center;
+}
+.login-logo{width:76px;height:76px;border-radius:20px;margin-bottom:16px}
+.login-title{
+  font-family:"PingFang SC","Heiti SC","Microsoft YaHei",sans-serif;
+  font-size:26px;font-weight:800;color:#111827;margin:0 0 4px;letter-spacing:1px;
+}
+.login-sub{font-size:13px;color:var(--ink-2);margin:0 0 34px;font-family:sans-serif}
+.login-label{
+  align-self:flex-start;font-family:"PingFang SC","Heiti SC",sans-serif;
+  font-size:14px;font-weight:700;color:var(--ink);margin:0 0 8px 4px;
+}
+.login-input{
+  width:100%;padding:15px 16px;border:1.5px solid var(--line);border-radius:14px;
+  font-size:17px;color:var(--ink);outline:none;background:#fff;text-align:center;
+}
+.login-input:focus{border-color:var(--blue)}
+.login-btn{
+  width:100%;margin-top:14px;padding:15px;border-radius:14px;
+  background:var(--blue);color:#fff;font-size:16px;font-weight:700;
+  font-family:"PingFang SC","Heiti SC",sans-serif;
+  box-shadow:0 4px 14px rgba(15,111,232,.25);
+}
+.login-btn:active{background:var(--blue-d)}
+.login-note{font-size:12px;color:var(--ink-2);line-height:1.7;margin:18px 4px 0;text-align:center}
 
 /* 拍摄顶部快捷按钮 */
 .cap-quick{

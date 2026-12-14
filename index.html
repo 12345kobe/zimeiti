@@ -23,6 +23,7 @@
       <h1>自媒体专用</h1>
       <p>台词提词器 · 调速 / 字体 / 繁体英文 / 录制</p>
     </div>
+    <button class="user-chip" id="userChip" title="点击修改用户名"><span class="uc-ava">👤</span><span id="userNameText">未登录</span></button>
     <span class="ver" id="appVer">v1.0</span>
   </header>
 
@@ -198,6 +199,13 @@
       <div class="cs-row cs-toggle"><label>繁体字</label><div class="switch" id="capTrad"></div></div>
       <div class="cs-row cs-toggle"><label>英文模式</label><div class="switch" id="capEn"></div></div>
       <div class="cs-row cs-toggle"><label>镜像翻转</label><div class="switch" id="capMirror"></div></div>
+      <div class="cs-row"><label>美颜预设</label><div class="cs-seg beauty-presets" id="capBeautyPreset">
+        <button class="on" data-preset="natural">自然</button>
+        <button data-preset="fair">白皙</button>
+        <button data-preset="soft">柔雾</button>
+        <button data-preset="vivid">红润</button>
+        <button data-preset="off">关闭</button>
+      </div></div>
       <div class="cs-row"><label>美颜强度</label><input type="range" id="capBeauty" min="0" max="100" value="45"><span class="cs-val" id="capBeautyVal">45</span></div>
       <div class="cs-row"><label>摄像头</label><div class="cs-seg" id="capFacing"><button class="on" data-facing="user">前置自拍</button><button data-facing="environment">后置景物</button></div></div>
       <p class="cs-tip">轻点提词区可暂停/继续；拖动字幕可定位；点录制键开始/结束。美颜会让画面更明亮柔和，并录进成片。</p>
@@ -215,6 +223,19 @@
   </div>
 
   <canvas id="capCanvas" class="hidden"></canvas>
+</div>
+
+<!-- 本地登录层：首次设置用户名，之后自动记住直接进入 -->
+<div class="login-mask" id="loginMask">
+  <div class="login-card">
+    <img class="login-logo" src="icons/icon-192.png" alt="logo">
+    <h2 class="login-title">自媒体专用</h2>
+    <p class="login-sub">台词提词器 · 本地单账号登录</p>
+    <label class="login-label" for="loginName">设置你的用户名</label>
+    <input class="login-input" id="loginName" type="text" maxlength="16" autocomplete="username" placeholder="输入用户名，例如：小明" >
+    <button class="login-btn" id="loginBtn">进入</button>
+    <p class="login-note">用户名只保存在这台设备上，无需密码；设置后下次打开自动登录，不用再输入。</p>
+  </div>
 </div>
 
 <div class="toast" id="toast"></div>

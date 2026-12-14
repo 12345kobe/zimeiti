@@ -27,22 +27,31 @@
     // 导出设置
     preset:'universal', format:'mp4', resolution:'720p',
     // 拍摄设置
-    beauty:45, beautyOn:true, facing:'user'
+    beauty:45, beautyOn:true, beautyPreset:'natural', facing:'user'
+  };
+
+  /* 美颜预设：系数与强度 v 相乘得到最终滤镜；off 为关闭 */
+  const BEAUTY_PRESETS={
+    natural:{name:'自然',bright:0.12,contrast:-0.06,sat:0.10,blur:0.4},
+    fair:{name:'白皙',bright:0.24,contrast:-0.04,sat:0.06,blur:0.5},
+    soft:{name:'柔雾',bright:0.10,contrast:-0.15,sat:0.08,blur:0.9},
+    vivid:{name:'红润',bright:0.13,contrast:-0.03,sat:0.30,blur:0.35},
+    off:{name:'关闭',off:true}
   };
 
   /* ---------- 设置持久化 ---------- */
   try{
     const saved=JSON.parse(localStorage.getItem('zimeiti_settings')||'{}');
-    ['preset','format','resolution','beauty','beautyOn','facing'].forEach(k=>{
+    ['preset','format','resolution','beauty','beautyOn','beautyPreset','facing'].forEach(k=>{
       if(saved[k]!==undefined)state[k]=saved[k];
     });
-    if(typeof state.beauty==='number'){}
+    if(!BEAUTY_PRESETS[state.beautyPreset])state.beautyPreset='natural';
   }catch(e){}
   function persistSettings(){
     try{
       localStorage.setItem('zimeiti_settings',JSON.stringify({
         preset:state.preset,format:state.format,resolution:state.resolution,
-        beauty:state.beauty,beautyOn:state.beautyOn,facing:state.facing
+        beauty:state.beauty,beautyOn:state.beautyOn,beautyPreset:state.beautyPreset,facing:state.facing
       }));
     }catch(e){}
   }
@@ -263,14 +272,15 @@
       width:{ideal:r.w},height:{ideal:r.h}
     };
   }
-  /* 美颜滤镜强度 → CSS filter 字符串（会画进画布，录制成片带效果） */
+  /* 美颜滤镜：预设(系数) × 强度(v) → CSS filter 字符串（会画进画布，录制成片带效果） */
   function beautyFilter(){
-    if(!state.beautyOn || state.beauty<=0)return 'none';
+    const p=BEAUTY_PRESETS[state.beautyPreset]||BEAUTY_PRESETS.natural;
+    if(!state.beautyOn || p.off || state.beauty<=0)return 'none';
     const v=state.beauty/100;
-    const bright=1+0.12*v;     // 提亮
-    const contrast=1-0.06*v;   // 柔化对比
-    const sat=1+0.10*v;        // 气色
-    const blur=(0.4*v).toFixed(2); // 磨皮
+    const bright=1+p.bright*v;
+    const contrast=1+p.contrast*v;
+    const sat=1+p.sat*v;
+    const blur=(p.blur*v).toFixed(2);
     return `brightness(${bright.toFixed(2)}) contrast(${contrast.toFixed(2)}) saturate(${sat.toFixed(2)}) blur(${blur}px)`;
   }
 
@@ -489,6 +499,7 @@
     $('#capEn').classList.toggle('on',state.english);
     $('#capMirror').classList.toggle('on',state.mirror);
     $('#capBeauty').value=state.beauty;$('#capBeautyVal').textContent=state.beauty;
+    syncBeautyPresetUI();
     document.querySelectorAll('#capFacing button').forEach(b=>b.classList.toggle('on',b.dataset.facing===state.facing));
   }
   function syncMainUIFromState(){
@@ -530,12 +541,19 @@
     });
   });
 
-  /* ---- 美颜强度 / 前后摄 / 快捷按钮 ---- */
+  /* ---- 美颜强度 / 预设 / 前后摄 / 快捷按钮 ---- */
   function updateBeautyBtn(){
     const b=$('#capBeautyBtn');
-    b.classList.toggle('on',state.beautyOn&&state.beauty>0);
-    b.classList.toggle('off',!(state.beautyOn&&state.beauty>0));
-    b.textContent=state.beautyOn&&state.beauty>0?'✨ 美颜':'✨ 美颜关';
+    const p=BEAUTY_PRESETS[state.beautyPreset]||BEAUTY_PRESETS.natural;
+    const active=state.beautyOn && state.beauty>0 && !p.off;
+    b.classList.toggle('on',active);
+    b.classList.toggle('off',!active);
+    b.textContent=active?('✨ '+p.name):'✨ 美颜关';
+  }
+  function syncBeautyPresetUI(){
+    document.querySelectorAll('#capBeautyPreset button').forEach(b=>{
+      b.classList.toggle('on',b.dataset.preset===state.beautyPreset);
+    });
   }
   function updateFacingUI(){
     document.querySelectorAll('#capFacing button').forEach(b=>b.classList.toggle('on',b.dataset.facing===state.facing));
@@ -551,6 +569,14 @@
     if(state.beauty>0)state.beautyOn=true;
     persistSettings();updateBeautyBtn();
   });
+  document.querySelectorAll('#capBeautyPreset button').forEach(b=>b.addEventListener('click',()=>{
+    state.beautyPreset=b.dataset.preset;
+    // 选具体风格=开启美颜；选"关闭"=停掉美颜（保留强度值方便下次恢复）
+    if(state.beautyPreset==='off'){ state.beautyOn=false; }
+    else{ state.beautyOn=true; if(state.beauty<=0){state.beauty=45;$('#capBeauty').value=45;$('#capBeautyVal').textContent=45;} }
+    syncBeautyPresetUI();persistSettings();updateBeautyBtn();
+    toast('已选美颜预设：'+(BEAUTY_PRESETS[state.beautyPreset].name));
+  }));
   // 切换前后摄：停掉现有相机流，按新 facing 重新打开
   function switchFacing(facing){
     if(facing===state.facing)return;
@@ -727,11 +753,57 @@
 
   speedEl.value=state.speed;speedVal.textContent=state.speed;
   fontSizeEl.value=state.fontSize;fontSizeVal.textContent=state.fontSize;
-  syncExportUI();updateBeautyBtn();updateFacingUI();
+  syncExportUI();updateBeautyBtn();syncBeautyPresetUI();updateFacingUI();
   refreshDisplay(true);
 
+  /* ---------- 本地单账号登录 ---------- */
+  const USER_KEY='zimeiti_user';
+  const loginMask=$('#loginMask'), loginName=$('#loginName'), loginBtn=$('#loginBtn');
+  const userNameText=$('#userNameText'), userChip=$('#userChip');
+  function readUser(){ try{ return (localStorage.getItem(USER_KEY)||'').trim(); }catch(e){ return ''; } }
+  function writeUser(name){ try{ localStorage.setItem(USER_KEY,name); }catch(e){} }
+  function applyUser(name){
+    userNameText.textContent=name||'未登录';
+  }
+  function enterApp(name){
+    writeUser(name);applyUser(name);loginMask.classList.add('hidden');
+    toast('欢迎，'+name);
+  }
+  // 启动时：已有用户名直接进，不显示登录页
+  const savedUser=readUser();
+  if(savedUser){ applyUser(savedUser);loginMask.classList.add('hidden'); }
+  else{ loginMask.classList.remove('hidden');setTimeout(()=>loginName.focus(),100); }
+  function submitLogin(){
+    const name=(loginName.value||'').trim();
+    if(!name){ toast('请先设置用户名');loginName.focus();return; }
+    enterApp(name);
+  }
+  loginBtn.addEventListener('click',submitLogin);
+  loginName.addEventListener('keydown',(e)=>{ if(e.key==='Enter')submitLogin(); });
+  // 点击顶栏用户名：修改账号（仍是同一个本地账号，改名字即可）
+  userChip.addEventListener('click',()=>{
+    const cur=readUser();
+    openSheet(`
+      <h3>本地账号</h3>
+      <p class="save-note" style="margin:0 4px 12px">只在这台设备上记住一个用户名，无需密码。修改后下次打开自动用新名字登录。</p>
+      <input class="login-input" id="userEditInput" type="text" maxlength="16" placeholder="输入用户名" value="${String(cur).replace(/[&<>"']/g,'')}">
+      <div class="result-actions" style="margin-top:14px">
+        <button class="btn primary" id="userSave">保存</button>
+        <button class="btn ghost" id="userCancel">取消</button>
+      </div>
+    `);
+    const inp=sheet.querySelector('#userEditInput');
+    sheet.querySelector('#userSave').onclick=()=>{
+      const name=(inp.value||'').trim();
+      if(!name){toast('用户名不能为空');return;}
+      writeUser(name);applyUser(name);closeSheet();toast('用户名已更新：'+name);
+    };
+    sheet.querySelector('#userCancel').onclick=closeSheet;
+    setTimeout(()=>inp.focus(),100);
+  });
+
   /* ---------- 版本号（与 sw.js 的 VERSION 保持一致） ---------- */
-  const APP_VERSION='v2.4';
+  const APP_VERSION='v2.5';
   const verEl=$('#appVer');
   if(verEl)verEl.textContent=APP_VERSION;
 
