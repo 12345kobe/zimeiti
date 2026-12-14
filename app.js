@@ -23,8 +23,29 @@
   const state={
     tab:'edit', cnFont:'hei', enFont:'Arial',
     speed:20, fontSize:25, traditional:false, english:false, mirror:false,
-    running:false, finished:false, offset:0, lastTime:0, contentH:0, raf:0
+    running:false, finished:false, offset:0, lastTime:0, contentH:0, raf:0,
+    // 导出设置
+    preset:'universal', format:'mp4', resolution:'720p',
+    // 拍摄设置
+    beauty:45, beautyOn:true, facing:'user'
   };
+
+  /* ---------- 设置持久化 ---------- */
+  try{
+    const saved=JSON.parse(localStorage.getItem('zimeiti_settings')||'{}');
+    ['preset','format','resolution','beauty','beautyOn','facing'].forEach(k=>{
+      if(saved[k]!==undefined)state[k]=saved[k];
+    });
+    if(typeof state.beauty==='number'){}
+  }catch(e){}
+  function persistSettings(){
+    try{
+      localStorage.setItem('zimeiti_settings',JSON.stringify({
+        preset:state.preset,format:state.format,resolution:state.resolution,
+        beauty:state.beauty,beautyOn:state.beautyOn,facing:state.facing
+      }));
+    }catch(e){}
+  }
 
   /* ---------- 繁简转换 ---------- */
   let toTraditional=null;
@@ -143,6 +164,30 @@
   bindSwitch(swEnglish,'english',()=>refreshDisplay(false));
   bindSwitch(swMirror,'mirror',applyTransform);
 
+  /* ---------- 导出设置联动 ---------- */
+  const PRESETS={
+    universal:{format:'mp4',resolution:'720p'},
+    hq:{format:'mp4',resolution:'1080p'},
+    lite:{format:'webm',resolution:'480p'}
+  };
+  function syncExportUI(){
+    document.querySelectorAll('#presetGrid .preset').forEach(b=>b.classList.toggle('on',b.dataset.preset===state.preset));
+    document.querySelectorAll('#formatSeg button').forEach(b=>b.classList.toggle('on',b.dataset.format===state.format));
+    document.querySelectorAll('#resSeg button').forEach(b=>b.classList.toggle('on',b.dataset.res===state.resolution));
+  }
+  function clearPreset(){ state.preset='custom'; }
+  document.querySelectorAll('#presetGrid .preset').forEach(b=>b.addEventListener('click',()=>{
+    const p=PRESETS[b.dataset.preset];if(!p)return;
+    state.preset=b.dataset.preset;state.format=p.format;state.resolution=p.resolution;
+    syncExportUI();persistSettings();toast('已选成品方案：'+b.querySelector('b').textContent);
+  }));
+  document.querySelectorAll('#formatSeg button').forEach(b=>b.addEventListener('click',()=>{
+    state.format=b.dataset.format;clearPreset();syncExportUI();persistSettings();
+  }));
+  document.querySelectorAll('#resSeg button').forEach(b=>b.addEventListener('click',()=>{
+    state.resolution=b.dataset.res;clearPreset();syncExportUI();persistSettings();
+  }));
+
   /* 空格键开始/暂停 */
   document.addEventListener('keydown',(e)=>{
     if(e.code==='Space' && e.target!==scriptInput && state.tab==='run' && !isSheetOpen()){
@@ -203,6 +248,31 @@
   const capRec=$('#capRec'), capTimer=$('#capTimer'), capResult=$('#capResult'), capPreview=$('#capPreview');
   let camStream=null, capRecordStream=null, capRecorder=null, capChunks=[], capTimerId=null, capSeconds=0;
   let capRaf=0, capOffset=0, capLastTime=0, capScrolling=false, capFile=null, capPreviewUrl=null;
+  let beautyRaf=0, drawVideo=null;
+
+  /* 分辨率映射：short 边用于约束，长边按比例 */
+  const RES_MAP={
+    '480p':{w:640,h:480},
+    '720p':{w:1280,h:720},
+    '1080p':{w:1920,h:1080}
+  };
+  function videoConstraints(){
+    const r=RES_MAP[state.resolution]||RES_MAP['720p'];
+    return {
+      facingMode:state.facing,
+      width:{ideal:r.w},height:{ideal:r.h}
+    };
+  }
+  /* 美颜滤镜强度 → CSS filter 字符串（会画进画布，录制成片带效果） */
+  function beautyFilter(){
+    if(!state.beautyOn || state.beauty<=0)return 'none';
+    const v=state.beauty/100;
+    const bright=1+0.12*v;     // 提亮
+    const contrast=1-0.06*v;   // 柔化对比
+    const sat=1+0.10*v;        // 气色
+    const blur=(0.4*v).toFixed(2); // 磨皮
+    return `brightness(${bright.toFixed(2)}) contrast(${contrast.toFixed(2)}) saturate(${sat.toFixed(2)}) blur(${blur}px)`;
+  }
 
   function applyCapTransform(){ capScroll.style.transform=`translateY(${-capOffset}px)`; }
   function renderCapScroll(reset){
@@ -243,12 +313,12 @@
     }
     closeSheet();stop();
     navigator.mediaDevices.getUserMedia({
-      video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},
+      video:videoConstraints(),
       audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}
     }).then(async (stream)=>{
-      camStream=stream;capVideo.srcObject=stream;
+      camStream=stream;
       // 音频增益：确保音轨进来且音量足够，避免存相册后无声
-      capRecordStream=stream;
+      let audioOut=stream.getAudioTracks();
       try{
         const AC=window.AudioContext||window.webkitAudioContext;
         if(AC && stream.getAudioTracks().length){
@@ -258,10 +328,42 @@
           const gain=ctx.createGain();gain.gain.value=3.0;
           const dest=ctx.createMediaStreamDestination();
           src.connect(gain);gain.connect(dest);
-          const mixed=new MediaStream([...stream.getVideoTracks(),...dest.stream.getAudioTracks()]);
-          capRecordStream=mixed;
+          audioOut=dest.stream.getAudioTracks();
         }
-      }catch(e){console.warn('录像音频增益失败，使用原始流',e);}
+      }catch(e){console.warn('录像音频增益失败，使用原始音轨',e);}
+
+      // 美颜 + 分辨率：用画布逐帧绘制摄像头画面，滤镜会被画进成片
+      const canvas=$('#capCanvas');
+      const vt=stream.getVideoTracks()[0];
+      const settings=(vt&&vt.getSettings&&vt.getSettings())||{};
+      const vw=settings.width||1280, vh=settings.height||720;
+      canvas.width=vw;canvas.height=vh;
+      const ctx2=canvas.getContext('2d');
+      drawVideo=document.createElement('video');
+      drawVideo.srcObject=stream;drawVideo.muted=true;drawVideo.playsInline=true;
+      try{await drawVideo.play();}catch(e){}
+      // 画布只做美颜，不镜像；镜像交给预览的 CSS，成片保持原始方向（与旧版一致）
+      function drawFrame(){
+        if(!camStream){return;}
+        try{
+          ctx2.filter=beautyFilter();
+          ctx2.drawImage(drawVideo,0,0,vw,vh);
+        }catch(e){}
+        beautyRaf=requestAnimationFrame(drawFrame);
+      }
+      cancelAnimationFrame(beautyRaf);drawFrame();
+
+      // 预览用小窗显示画布（带美颜），录制源为画布流 + 增益音轨
+      let canvasStream=null;
+      try{ canvasStream=canvas.captureStream(30); }catch(e){ console.warn('captureStream不可用',e); }
+      if(canvasStream){
+        capVideo.srcObject=canvasStream;
+        capRecordStream=new MediaStream([...canvasStream.getVideoTracks(),...audioOut]);
+      }else{
+        // 画布流不可用则退回原始视频流（无美颜成片）
+        capVideo.srcObject=stream;
+        capRecordStream=new MediaStream([...stream.getVideoTracks(),...audioOut]);
+      }
       captureUI.classList.remove('hidden');
       capResult.classList.add('hidden');
       capRec.classList.remove('recording');capRec.textContent='';
@@ -269,10 +371,14 @@
       $('#capHint').textContent='台词已就绪，点中间按钮开始录制';
       pauseCapScroll();renderCapScroll(true);   // 进入时台词静止在开头，不自动跑
       capVideo.play().catch(()=>{});
+      updateBeautyBtn();
+      updateFacingUI();
     }).catch(()=>{toast('未能获取相机/麦克风权限，请在弹窗中允许');});
   }
   function closeCapture(){
     cancelAnimationFrame(capRaf);capScrolling=false;
+    cancelAnimationFrame(beautyRaf);
+    if(drawVideo){drawVideo.srcObject=null;drawVideo=null;}
     if(capRecorder&&capRecorder.state!=='inactive'){try{capRecorder.stop();}catch(e){}}
     if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}
     capVideo.srcObject=null;
@@ -288,15 +394,19 @@
     capChunks=[];
     const recStream=capRecordStream||camStream;
     let mime='';
-    // iOS 相册只认 mp4，必须让 mp4 排第一；安卓仍优先 webm
-    const cand=isIOS()
-      ? ['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
-      : ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm','video/mp4'];
+    const MP4=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1,mp4a','video/mp4'];
+    const WEBM=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+    // 按用户选的格式排优先级；auto 时 iOS 走 mp4、安卓走 webm
+    let cand;
+    if(state.format==='mp4') cand=[...MP4,...WEBM];
+    else if(state.format==='webm') cand=[...WEBM,...MP4];
+    else cand=isIOS()?[...MP4,...WEBM]:[...WEBM,...MP4];
     for(const m of cand){if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)){mime=m;break;}}
+    const BITRATE={'480p':1200000,'720p':2500000,'1080p':4500000}[state.resolution]||2500000;
     try{
       capRecorder=mime
-        ? new MediaRecorder(recStream,{mimeType:mime,videoBitsPerSecond:2500000,audioBitsPerSecond:128000})
-        : new MediaRecorder(recStream);
+        ? new MediaRecorder(recStream,{mimeType:mime,videoBitsPerSecond:BITRATE,audioBitsPerSecond:128000})
+        : new MediaRecorder(recStream,{videoBitsPerSecond:BITRATE,audioBitsPerSecond:128000});
     }catch(e){toast('录制启动失败');return;}
     capRecorder.ondataavailable=(e)=>{if(e.data&&e.data.size)capChunks.push(e.data);};
     capRecorder.onerror=(e)=>{toast('录制出错:'+(e.error&&e.error.name||'未知'));};
@@ -378,6 +488,8 @@
     $('#capTrad').classList.toggle('on',state.traditional);
     $('#capEn').classList.toggle('on',state.english);
     $('#capMirror').classList.toggle('on',state.mirror);
+    $('#capBeauty').value=state.beauty;$('#capBeautyVal').textContent=state.beauty;
+    document.querySelectorAll('#capFacing button').forEach(b=>b.classList.toggle('on',b.dataset.facing===state.facing));
   }
   function syncMainUIFromState(){
     speedEl.value=state.speed;speedVal.textContent=state.speed;
@@ -417,6 +529,46 @@
       syncMainUIFromState();renderCapScroll(false);
     });
   });
+
+  /* ---- 美颜强度 / 前后摄 / 快捷按钮 ---- */
+  function updateBeautyBtn(){
+    const b=$('#capBeautyBtn');
+    b.classList.toggle('on',state.beautyOn&&state.beauty>0);
+    b.classList.toggle('off',!(state.beautyOn&&state.beauty>0));
+    b.textContent=state.beautyOn&&state.beauty>0?'✨ 美颜':'✨ 美颜关';
+  }
+  function updateFacingUI(){
+    document.querySelectorAll('#capFacing button').forEach(b=>b.classList.toggle('on',b.dataset.facing===state.facing));
+    // 前置自拍预览镜像（照镜子），后置景物不镜像
+    capVideo.classList.toggle('mirror',state.facing==='user');
+  }
+  $('#capBeautyBtn').addEventListener('click',()=>{
+    state.beautyOn=!state.beautyOn;persistSettings();updateBeautyBtn();
+    toast(state.beautyOn?'美颜已开启':'美颜已关闭');
+  });
+  $('#capBeauty').addEventListener('input',()=>{
+    state.beauty=+$('#capBeauty').value;$('#capBeautyVal').textContent=state.beauty;
+    if(state.beauty>0)state.beautyOn=true;
+    persistSettings();updateBeautyBtn();
+  });
+  // 切换前后摄：停掉现有相机流，按新 facing 重新打开
+  function switchFacing(facing){
+    if(facing===state.facing)return;
+    state.facing=facing;persistSettings();updateFacingUI();
+    if(!captureUI.classList.contains('hidden')){
+      // 拍摄中：若正在录制先停止
+      if(capRecorder&&capRecorder.state==='recording'){try{capRecorder.stop();}catch(e){}}
+      if(capTimerId)clearInterval(capTimerId);
+      cancelAnimationFrame(beautyRaf);
+      if(drawVideo){drawVideo.srcObject=null;drawVideo=null;}
+      if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}
+      capVideo.srcObject=null;capResult.classList.add('hidden');
+      toast('正在切换摄像头…');
+      openCapture();
+    }
+  }
+  document.querySelectorAll('#capFacing button').forEach(b=>b.addEventListener('click',()=>switchFacing(b.dataset.facing)));
+  $('#capFlip').addEventListener('click',()=>switchFacing(state.facing==='user'?'environment':'user'));
 
   /* ---- 录音：MediaRecorder ---- */
   let mediaRecorder=null, audioChunks=[], recTimer=null, recSeconds=0, audioStream=null;
@@ -497,8 +649,9 @@
           ? 'iPhone：点「存入相册」后在弹出的面板里点「存储视频」，即保存到照片 App。（苹果规定网页保存必须经过系统面板点一次，无法完全静默写入）'
           : 'iPhone：系统照片 App 不支持保存纯音频，录音会存入「文件」App；点「存入文件」后在面板里选「存储到文件」。')
       : '安卓：点「保存到相册 / 文件」后在分享面板选择图库/文件；或下载到「下载」目录后在相册中查看。';
+    const spec=type==='video'?` · ${state.resolution.toUpperCase()} · ${state.format.toUpperCase()}`:'';
     openSheet(`
-      <h3>${type==='video'?'录像':'录音'}完成</h3>
+      <h3>${type==='video'?'录像':'录音'}完成${spec}</h3>
       ${preview}
       <div class="result-actions">
         <button class="btn primary" id="doSave">${isIOS()?(type==='video'?'存入相册':'存入文件'):'保存到相册 / 文件'}</button>
@@ -572,12 +725,13 @@
     if(sc)localStorage.setItem('zimeiti_sharecode',sc);
   }catch(e){}
 
-  speedVal.textContent=speedEl.value;
-  fontSizeVal.textContent=fontSizeEl.value;
+  speedEl.value=state.speed;speedVal.textContent=state.speed;
+  fontSizeEl.value=state.fontSize;fontSizeVal.textContent=state.fontSize;
+  syncExportUI();updateBeautyBtn();updateFacingUI();
   refreshDisplay(true);
 
   /* ---------- 版本号（与 sw.js 的 VERSION 保持一致） ---------- */
-  const APP_VERSION='v2.2';
+  const APP_VERSION='v2.3';
   const verEl=$('#appVer');
   if(verEl)verEl.textContent=APP_VERSION;
 

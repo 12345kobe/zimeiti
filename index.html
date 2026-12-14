@@ -103,6 +103,39 @@
     </div>
   </section>
 
+  <!-- 导出设置 -->
+  <section class="export-set" id="exportSet">
+    <div class="ex-head">
+      <span class="ex-title">导出设置</span>
+      <span class="ex-sub">决定录出来的成品规格</span>
+    </div>
+    <div class="ex-block">
+      <div class="ex-label">成品方案 · 点选后按此规格录制</div>
+      <div class="preset-grid" id="presetGrid">
+        <button class="preset on" data-preset="universal"><b>通用分享</b><span>MP4 · 720P</span><em>微信 / 抖音 / 朋友圈</em></button>
+        <button class="preset" data-preset="hq"><b>高清存档</b><span>MP4 · 1080P</span><em>画质优先 体积较大</em></button>
+        <button class="preset" data-preset="lite"><b>轻量省流</b><span>WebM · 480P</span><em>体积小 便于传输</em></button>
+      </div>
+    </div>
+    <div class="ex-block">
+      <div class="ex-label">视频格式</div>
+      <div class="seg" id="formatSeg">
+        <button class="on" data-format="mp4">MP4 通用</button>
+        <button data-format="webm">WebM 轻量</button>
+        <button data-format="auto">自动</button>
+      </div>
+    </div>
+    <div class="ex-block">
+      <div class="ex-label">分辨率</div>
+      <div class="seg" id="resSeg">
+        <button data-res="480p">480P</button>
+        <button class="on" data-res="720p">720P</button>
+        <button data-res="1080p">1080P</button>
+      </div>
+    </div>
+    <p class="ex-note">不同方案生成的成品规格不同；录完保存时会调起系统分享面板，在面板里选微信 / 抖音 / 相册等目标。网页无法自动跳进某个 App 直接发布。</p>
+  </section>
+
   <!-- 播放控制 -->
   <div class="playbar">
     <button class="btn primary" id="btnPlay">开始</button>
@@ -131,6 +164,8 @@
   <div class="cap-top">
     <button class="cap-back" id="capBack">‹ 返回</button>
     <span class="cap-title">提词拍摄</span>
+    <button class="cap-quick" id="capFlip" title="切换前置/后置">🔄 翻转</button>
+    <button class="cap-quick" id="capBeautyBtn" title="美颜开关">✨ 美颜</button>
     <button class="cap-set-btn" id="capSetBtn">⚙ 设置</button>
   </div>
 
@@ -163,7 +198,9 @@
       <div class="cs-row cs-toggle"><label>繁体字</label><div class="switch" id="capTrad"></div></div>
       <div class="cs-row cs-toggle"><label>英文模式</label><div class="switch" id="capEn"></div></div>
       <div class="cs-row cs-toggle"><label>镜像翻转</label><div class="switch" id="capMirror"></div></div>
-      <p class="cs-tip">轻点提词区可暂停/继续滚动；点录制键可开始/结束录制。</p>
+      <div class="cs-row"><label>美颜强度</label><input type="range" id="capBeauty" min="0" max="100" value="45"><span class="cs-val" id="capBeautyVal">45</span></div>
+      <div class="cs-row"><label>摄像头</label><div class="cs-seg" id="capFacing"><button class="on" data-facing="user">前置自拍</button><button data-facing="environment">后置景物</button></div></div>
+      <p class="cs-tip">轻点提词区可暂停/继续；拖动字幕可定位；点录制键开始/结束。美颜会让画面更明亮柔和，并录进成片。</p>
     </div>
   </div>
 
