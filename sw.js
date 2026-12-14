@@ -1,9 +1,10 @@
-const CACHE = 'zimeiti-v10';
+const CACHE = 'zimeiti-v11';
 const ASSETS = [
   './',
   './index.html',
   './app.css',
   './app.js',
+  './studio.js',
   './manifest.webmanifest',
   './vendor/opencc-cn2t.js',
   './icons/icon-192.png',

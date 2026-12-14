@@ -137,6 +137,17 @@
     <p class="ex-note">不同方案生成的成品规格不同；录完保存时会调起系统分享面板，在面板里选微信 / 抖音 / 相册等目标。网页无法自动跳进某个 App 直接发布。</p>
   </section>
 
+  <!-- 视频字幕工具：从相册选视频 → 语音识别字幕 → 贴纸编辑 -->
+  <section class="video-tool" id="videoTool">
+    <div class="ex-head">
+      <span class="ex-title">视频字幕工具</span>
+      <span class="ex-sub">选视频 · 识别字幕 · 贴纸编辑</span>
+    </div>
+    <button class="btn primary vt-pick" id="btnPickVideo">从相册选视频</button>
+    <p class="vt-note">选一段视频，自动把说的话识别成字幕（中英文都支持、自动断成短句），可一键填入提词器，也可像贴纸一样拖到画面下方、长按统一改样式。</p>
+  </section>
+  <input type="file" id="videoFileInput" accept="video/*" class="hidden">
+
   <!-- 底部悬浮控制区（开始/重置/录制 始终可见） -->
   <div class="dock" id="dock">
     <div class="playbar">
@@ -236,6 +247,63 @@
   <canvas id="capCanvas" class="hidden"></canvas>
 </div>
 
+<!-- ========== 视频字幕工作台 ========== -->
+<div class="studio hidden" id="studio">
+  <div class="st-top">
+    <button class="st-back" id="stBack">‹ 返回</button>
+    <span class="st-title">视频字幕</span>
+    <button class="st-recog" id="stRecog">🎤 识别字幕</button>
+  </div>
+
+  <div class="st-stage" id="stStage">
+    <video id="stVideo" playsinline></video>
+    <!-- 字幕贴纸层：每条可拖动、长按改全局样式 -->
+    <div class="st-sublayer" id="stSublayer"></div>
+    <div class="st-empty" id="stEmpty">点右上角「识别字幕」<br>自动生成可拖动的字幕贴纸</div>
+    <div class="st-loading hidden" id="stLoading">
+      <div class="st-spin"></div>
+      <p id="stLoadText">正在准备语音模型…</p>
+      <p class="st-load-sub" id="stLoadSub">首次需下载约 40MB，请耐心等待</p>
+    </div>
+  </div>
+
+  <div class="st-controls">
+    <div class="st-progress">
+      <input type="range" id="stSeek" min="0" max="1000" value="0">
+      <span class="st-time" id="stTime">00:00 / 00:00</span>
+    </div>
+    <div class="st-playrow">
+      <button class="st-btn" id="stPlay">▶ 播放</button>
+      <button class="st-btn" id="stCopy">📋 复制全部</button>
+      <button class="st-btn primary" id="stFill">填入提词器</button>
+    </div>
+    <p class="st-tip">轻点字幕可拖动位置；<b>长按</b>字幕统一改所有字幕的大小 / 字体 / 颜色 / 背景。</p>
+  </div>
+
+  <!-- 字幕全局样式面板（长按某条弹出） -->
+  <div class="st-style hidden" id="stStyle">
+    <div class="st-style-head">
+      <span>字幕样式（应用到全部）</span>
+      <button id="stStyleClose">完成</button>
+    </div>
+    <div class="st-style-body">
+      <div class="cs-row"><label>大小</label><input type="range" id="stFontSize" min="14" max="72" value="34"><span class="cs-val" id="stFontSizeVal">34</span></div>
+      <div class="cs-row"><label>字体</label><div class="cs-seg" id="stFontFamily">
+        <button class="on" data-font="hei">黑体</button><button data-font="kai">楷体</button><button data-font="song">宋体</button>
+      </div></div>
+      <div class="cs-row"><label>文字色</label><div class="cs-seg" id="stTextColor">
+        <button class="on" data-color="#ffffff">白</button><button data-color="#ffeb3b">黄</button><button data-color="#000000">黑</button><button data-color="#ff4081">粉</button>
+      </div></div>
+      <div class="cs-row"><label>背景</label><div class="cs-seg" id="stBgMode">
+        <button class="on" data-bg="bar">黑底条</button><button data-bg="none">透明</button><button data-bg="soft">半透明</button>
+      </div></div>
+      <div class="cs-row"><label>位置</label><div class="cs-seg" id="stAlign">
+        <button class="on" data-align="bottom">靠下</button><button data-align="center">居中</button><button data-align="top">靠上</button>
+      </div></div>
+    </div>
+  </div>
+</div>
+
 <!-- 本地登录层：首次设置用户名，之后自动记住直接进入 -->
 <div class="login-mask" id="loginMask">
   <div class="login-card">
@@ -253,5 +321,6 @@
 
 <script src="vendor/opencc-cn2t.js" defer></script>
 <script src="app.js" defer></script>
+<script src="studio.js" defer></script>
 </body>
 </html>

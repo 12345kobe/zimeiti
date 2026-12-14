@@ -406,4 +406,96 @@ input[type=range]{flex:1;accent-color:var(--blue);height:6px}
 .cap-quick.on{color:#FFD76A;background:#2A2416}
 .cap-set-btn{margin-left:0}
 
+/* ========== 视频字幕工具入口 ========== */
+.video-tool{
+  margin:14px 18px 0;padding:16px;border:1.5px solid var(--line);
+  border-radius:var(--radius);background:var(--card);
+  display:flex;flex-direction:column;gap:12px;
+}
+.vt-pick{flex:none;width:100%}
+.vt-note{font-size:12px;color:var(--ink-2);line-height:1.7;margin:0}
+
+/* ========== 视频字幕工作台 ========== */
+.studio{
+  position:fixed;inset:0;z-index:70;background:#000;
+  display:flex;flex-direction:column;color:#fff;
+}
+.studio.hidden{display:none}
+.st-top{
+  height:56px;flex:none;display:flex;align-items:center;gap:12px;
+  padding:0 14px;background:#0B0F17;
+  font-family:"PingFang SC","Heiti SC",sans-serif;
+}
+.st-back{color:#fff;font-size:26px;width:44px;flex:none;text-align:center;line-height:1}
+.st-title{font-size:15px;font-weight:700}
+.st-recog{
+  margin-left:auto;background:var(--blue);color:#fff;font-size:13px;font-weight:700;
+  padding:9px 14px;border-radius:10px;white-space:nowrap;
+}
+.st-recog:disabled{opacity:.5}
+.st-stage{position:relative;flex:1;min-height:0;overflow:hidden;background:#000}
+.st-stage video{
+  width:100%;height:100%;object-fit:contain;display:block;
+}
+.st-sublayer{position:absolute;inset:0;pointer-events:none}
+/* 单条字幕贴纸 */
+.sub-sticker{
+  position:absolute;left:50%;transform:translateX(-50%);
+  padding:6px 14px;border-radius:8px;max-width:92%;
+  text-align:center;white-space:pre-wrap;word-break:break-word;
+  pointer-events:auto;touch-action:none;cursor:grab;
+  font-family:"PingFang SC","Heiti SC",sans-serif;font-weight:700;
+  line-height:1.35;user-select:none;
+  transition:opacity .15s;
+}
+.sub-sticker.dragging{cursor:grabbing;opacity:.85;z-index:5}
+.sub-sticker.selecting{box-shadow:0 0 0 2px #FFD76A}
+/* 背景样式 */
+.sub-sticker.bg-bar{background:rgba(0,0,0,.72)}
+.sub-sticker.bg-soft{background:rgba(0,0,0,.38)}
+.sub-sticker.bg-none{background:transparent;text-shadow:0 2px 6px rgba(0,0,0,.9)}
+.st-empty{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  text-align:center;color:#7C899B;font-size:15px;line-height:1.8;pointer-events:none;
+}
+.st-loading{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.85);gap:12px;text-align:center;padding:24px;
+}
+.st-spin{
+  width:44px;height:44px;border-radius:50%;
+  border:4px solid rgba(255,255,255,.2);border-top-color:var(--blue);
+  animation:spin 1s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.st-loading p{margin:0;font-size:15px;font-weight:700}
+.st-load-sub{font-size:12px;color:#9AA7B8;font-weight:400!important}
+.st-controls{flex:none;background:#0B0F17;padding:10px 14px calc(14px + env(safe-area-inset-bottom))}
+.st-progress{display:flex;align-items:center;gap:12px}
+.st-progress input[type=range]{flex:1;accent-color:var(--blue)}
+.st-time{font-family:sans-serif;font-size:12px;color:#9AA7B8;white-space:nowrap}
+.st-playrow{display:flex;gap:8px;margin-top:10px}
+.st-btn{
+  flex:1;padding:11px;border-radius:10px;background:#1E2634;color:#fff;
+  font-family:"PingFang SC","Heiti SC",sans-serif;font-size:13px;font-weight:700;
+}
+.st-btn.primary{background:var(--blue)}
+.st-btn:active{filter:brightness(.9)}
+.st-tip{font-size:11px;color:#7C899B;line-height:1.6;margin:10px 2px 0}
+.st-tip b{color:#FFD76A}
+/* 全局样式面板 */
+.st-style{
+  position:absolute;left:0;right:0;bottom:0;z-index:10;
+  background:#111827;border-radius:18px 18px 0 0;
+  box-shadow:0 -8px 30px rgba(0,0,0,.6);
+}
+.st-style.hidden{display:none}
+.st-style-head{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 18px;border-bottom:1px solid #263041;
+  font-family:"PingFang SC","Heiti SC",sans-serif;font-size:14px;font-weight:700;
+}
+.st-style-head button{background:var(--blue);color:#fff;padding:7px 18px;border-radius:9px;font-size:13px;font-weight:700}
+.st-style-body{padding:16px 18px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+
 .hidden{display:none!important}

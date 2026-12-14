@@ -777,7 +777,7 @@
   });
 
   /* ---------- 版本号（与 sw.js 的 VERSION 保持一致） ---------- */
-  const APP_VERSION='v2.6';
+  const APP_VERSION='v2.7';
   const verEl=$('#appVer');
   if(verEl)verEl.textContent=APP_VERSION;
 
