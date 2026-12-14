@@ -266,9 +266,10 @@ input[type=range]{flex:1;accent-color:var(--blue);height:6px}
   border-color:rgba(255,59,70,.5);
 }
 
-/* 拍摄内设置面板 */
+/* 拍摄内设置面板：层级必须高于摄像头小窗(cap-cam z-index:12)，
+   否则右上角「完成」按钮会被小窗盖住，手指点了没反应、无法返回拍摄界面 */
 .cap-settings{
-  position:absolute;inset:56px 0 0;z-index:8;background:#111827;
+  position:absolute;inset:56px 0 0;z-index:15;background:#111827;
   display:flex;flex-direction:column;overflow-y:auto;
 }
 .cap-set-title{
